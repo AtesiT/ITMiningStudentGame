@@ -1,0 +1,2520 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>BASEMENT OPS — прототип</title>
+<style>
+:root{
+  --bg:#07080d; --panel:#0e131c; --panel2:#131a25; --line:#22303f; --line2:#2e4152;
+  --txt:#c9d6e2; --dim:#7c8b9c; --green:#37d67a; --cyan:#41c7f0; --amber:#f5d94e;
+  --red:#e0483f; --purple:#9d5cf0; --orange:#f2913d;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--txt); font-family:var(--mono); font-size:13px;
+  overflow:hidden; -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit; font-size:inherit; color:inherit; background:none; border:none; cursor:pointer}
+#app{display:flex; flex-direction:column; height:100vh; width:100vw}
+
+/* ---------------- HUD ---------------- */
+#hud{
+  display:flex; align-items:stretch; gap:1px; background:var(--line);
+  border-bottom:2px solid var(--line2); flex:0 0 auto; overflow-x:auto; scrollbar-width:none;
+}
+#hud::-webkit-scrollbar{display:none}
+.brand{background:var(--panel); padding:6px 14px; display:flex; flex-direction:column; justify-content:center; min-width:150px}
+.logo{font-weight:700; letter-spacing:2px; font-size:15px; color:var(--green); text-shadow:0 0 12px rgba(55,214,122,.45)}
+.logo span{color:var(--cyan)}
+.town{font-size:10px; color:var(--dim); letter-spacing:.5px; margin-top:2px}
+.mod{background:var(--panel); padding:5px 12px; display:flex; flex-direction:column; justify-content:center; min-width:104px; position:relative}
+.mod .lbl{font-size:9px; letter-spacing:1.2px; color:var(--dim); text-transform:uppercase}
+.mod .val{font-size:15px; font-weight:700; letter-spacing:.5px; margin-top:1px}
+.mod .sub{font-size:10px; color:var(--dim); margin-top:1px}
+.money .val{color:var(--green)}
+.wallet .val{color:var(--amber)}
+.power .val{color:var(--cyan); font-size:13px}
+.temp .val{color:var(--orange)}
+.rep .val{color:var(--purple)}
+.clock .val{color:var(--txt)}
+.bar{height:4px; background:#0a0f16; border:1px solid var(--line); margin-top:3px; width:100%}
+.bar i{display:block; height:100%; background:var(--cyan); width:0%; transition:width .25s, background .25s}
+.bar i.warn{background:var(--amber)} .bar i.bad{background:var(--red)}
+#h-trend{font-style:normal}
+.up{color:var(--green)} .down{color:var(--red)}
+.speeds{display:flex; gap:2px; margin-top:3px}
+.speeds button{font-size:9px; padding:1px 5px; border:1px solid var(--line2); color:var(--dim); background:#0a0f16}
+.speeds button.on{color:var(--bg); background:var(--cyan); border-color:var(--cyan); font-weight:700}
+.tools{margin-left:auto; flex-direction:row; align-items:center; gap:4px; min-width:auto}
+.tools button{width:30px; height:28px; border:1px solid var(--line2); background:#0a0f16; color:var(--dim); font-size:12px}
+.tools button:hover{color:var(--cyan); border-color:var(--cyan)}
+.tools button.off{color:#4a5563}
+
+/* ---------------- Сцена ---------------- */
+#stage{flex:1 1 auto; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; background:
+  radial-gradient(ellipse at 50% 40%, #12161f 0%, #06070b 70%)}
+#game{image-rendering:pixelated; image-rendering:crisp-edges; display:block; box-shadow:0 0 0 2px #1b2430, 0 18px 60px rgba(0,0,0,.7)}
+#scanlines{position:absolute; inset:0; pointer-events:none; opacity:.35;
+  background:repeating-linear-gradient(to bottom, rgba(0,0,0,.16) 0 1px, rgba(0,0,0,0) 1px 3px)}
+#prompt{
+  position:absolute; transform:translate(-50%,-100%); pointer-events:none;
+  background:rgba(8,12,18,.92); border:1px solid var(--cyan); color:var(--txt);
+  padding:3px 8px; font-size:11px; white-space:nowrap; letter-spacing:.4px;
+  box-shadow:0 0 14px rgba(65,199,240,.25)
+}
+#prompt b{color:var(--cyan)}
+#prompt .sub{color:var(--dim); font-size:10px}
+#placebar{
+  position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+  background:rgba(8,12,18,.95); border:1px solid var(--green); padding:7px 14px; font-size:11px;
+  display:flex; gap:14px; align-items:center; white-space:nowrap
+}
+#placebar.bad{border-color:var(--red)}
+#placebar .nm{color:var(--green); font-weight:700}
+#placebar.bad .nm{color:var(--red)}
+#placebar .keys{color:var(--dim)}
+#placebar kbd{border:1px solid var(--line2); padding:0 4px; color:var(--txt); background:#0a0f16}
+#pausebadge{position:absolute; top:10px; left:50%; transform:translateX(-50%); font-size:10px; letter-spacing:3px;
+  color:var(--amber); border:1px solid var(--amber); padding:2px 10px; background:rgba(8,12,18,.8)}
+
+/* ---------------- Подсказки ---------------- */
+#hint{flex:0 0 auto; display:flex; gap:16px; padding:5px 14px; background:var(--panel); border-top:1px solid var(--line);
+  font-size:10px; color:var(--dim); letter-spacing:.4px; overflow:hidden; white-space:nowrap}
+#hint b{color:var(--txt)}
+#hint .right{margin-left:auto; color:var(--green)}
+
+/* ---------------- Тосты ---------------- */
+#toasts{position:fixed; right:14px; bottom:44px; display:flex; flex-direction:column; gap:6px; z-index:40; pointer-events:none}
+.toast{background:rgba(10,15,22,.96); border-left:3px solid var(--cyan); padding:7px 12px; font-size:11px;
+  max-width:330px; animation:slide .22s ease-out; box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.toast.good{border-color:var(--green)} .toast.bad{border-color:var(--red)}
+.toast.warn{border-color:var(--amber)} .toast.buy{border-color:var(--purple)}
+.toast.fade{opacity:0; transition:opacity .4s, transform .4s; transform:translateX(12px)}
+@keyframes slide{from{opacity:0; transform:translateX(20px)}to{opacity:1; transform:none}}
+
+/* ---------------- Модальные окна ---------------- */
+#modal{position:fixed; inset:0; background:rgba(4,6,10,.72); display:flex; align-items:center; justify-content:center; z-index:50; backdrop-filter:blur(2px)}
+.win{width:min(880px,94vw); max-height:88vh; display:flex; flex-direction:column; background:var(--panel);
+  border:2px solid var(--line2); box-shadow:0 0 0 1px #000, 0 24px 80px rgba(0,0,0,.8)}
+.win-head{display:flex; align-items:center; justify-content:space-between; padding:9px 14px; background:var(--panel2);
+  border-bottom:1px solid var(--line); letter-spacing:1.6px; font-size:12px; text-transform:uppercase; color:var(--cyan)}
+.win-head button{color:var(--dim); font-size:14px; padding:0 4px}
+.win-head button:hover{color:var(--red)}
+#win-tabs{display:flex; gap:1px; background:var(--line); border-bottom:1px solid var(--line); flex-wrap:wrap}
+#win-tabs:empty{display:none}
+#win-tabs button{padding:7px 14px; background:var(--panel); color:var(--dim); font-size:11px; letter-spacing:.8px}
+#win-tabs button.on{background:var(--panel2); color:var(--green); box-shadow:inset 0 -2px 0 var(--green)}
+#win-tabs button:hover{color:var(--txt)}
+#win-body{padding:14px; overflow-y:auto; flex:1 1 auto; line-height:1.5}
+#win-body::-webkit-scrollbar{width:8px} #win-body::-webkit-scrollbar-thumb{background:var(--line2)}
+#win-foot{padding:9px 14px; border-top:1px solid var(--line); background:var(--panel2); display:flex; gap:10px;
+  align-items:center; font-size:11px; color:var(--dim); flex-wrap:wrap}
+#win-foot:empty{display:none}
+.hidden{display:none !important}
+
+/* ---------------- Элементы панелей ---------------- */
+.btn{border:1px solid var(--line2); background:#0a0f16; padding:6px 12px; font-size:11px; letter-spacing:.6px; color:var(--txt)}
+.btn:hover{border-color:var(--cyan); color:var(--cyan)}
+.btn.primary{border-color:var(--green); color:var(--green)}
+.btn.primary:hover{background:var(--green); color:#06120c}
+.btn.danger:hover{border-color:var(--red); color:var(--red)}
+.btn:disabled{opacity:.4; cursor:not-allowed}
+.btn.sm{padding:3px 8px; font-size:10px}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px}
+.card{border:1px solid var(--line); background:var(--panel2); padding:10px; display:flex; flex-direction:column; gap:6px}
+.card h4{font-size:12px; color:var(--txt); letter-spacing:.4px; font-weight:700}
+.card .desc{font-size:10.5px; color:var(--dim); line-height:1.45; min-height:30px}
+.card .specs{display:flex; flex-wrap:wrap; gap:4px}
+.tag{font-size:9.5px; border:1px solid var(--line2); padding:1px 6px; color:var(--cyan); letter-spacing:.4px}
+.tag.g{color:var(--green)} .tag.a{color:var(--amber)} .tag.r{color:var(--red)} .tag.p{color:var(--purple)}
+.card .row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto}
+.price{color:var(--green); font-weight:700; font-size:13px}
+.price.no{color:var(--red)}
+.sect{font-size:10px; letter-spacing:1.6px; color:var(--dim); text-transform:uppercase; margin:14px 0 8px;
+  border-bottom:1px solid var(--line); padding-bottom:4px}
+.sect:first-child{margin-top:0}
+.kv{display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dotted #1b2531; font-size:11.5px}
+.kv span:first-child{color:var(--dim)}
+.kv b{font-weight:700}
+.note{font-size:11px; color:var(--dim); line-height:1.55}
+.note.warn{color:var(--amber)} .note.bad{color:var(--red)} .note.good{color:var(--green)}
+table{width:100%; border-collapse:collapse; font-size:11px}
+th{text-align:left; color:var(--dim); font-weight:400; font-size:9.5px; letter-spacing:1px; text-transform:uppercase; padding:4px 6px; border-bottom:1px solid var(--line)}
+td{padding:5px 6px; border-bottom:1px solid #161e28}
+tr:hover td{background:#141c26}
+.logs{font-size:11px; max-height:340px; overflow:auto}
+.logs div{padding:3px 0; border-bottom:1px dotted #1b2531; color:var(--dim)}
+.logs .ok{color:var(--green)} .logs .bad{color:var(--red)} .logs .buy{color:var(--purple)}
+.logs time{color:#4d5b6b; margin-right:8px}
+.spark{display:flex; align-items:flex-end; gap:2px; height:44px; margin:8px 0}
+.spark i{flex:1; background:var(--amber); opacity:.75; min-height:2px}
+.spark i:last-child{opacity:1; background:var(--green)}
+.job{border:1px solid var(--line); background:var(--panel2); padding:10px; margin-bottom:8px; display:flex; gap:12px; align-items:center}
+.job .info{flex:1}
+.job h4{font-size:12px; margin-bottom:3px}
+.job .meta{font-size:10px; color:var(--dim); display:flex; gap:10px; flex-wrap:wrap}
+.dots{letter-spacing:2px; color:var(--amber)}
+.job .pay{color:var(--green); font-weight:700; font-size:14px; white-space:nowrap}
+.job .acts{display:flex; flex-direction:column; gap:4px}
+.empty{color:var(--dim); font-size:11px; padding:18px; text-align:center; border:1px dashed var(--line)}
+
+/* ---------------- Мини-игра взлома ---------------- */
+.hack{display:flex; flex-direction:column; gap:10px}
+.hack-head{display:flex; justify-content:space-between; font-size:11px; color:var(--cyan); flex-wrap:wrap; gap:8px}
+.hack-log{background:#060a0e; border:1px solid var(--line); padding:8px; height:132px; overflow:hidden;
+  font-size:10.5px; line-height:1.5; color:var(--green); white-space:pre-wrap}
+.hack-log .d{color:#4d6b5c} .hack-log .e{color:var(--red)} .hack-log .w{color:var(--amber)}
+.hack-bar{position:relative; height:30px; background:#060a0e; border:1px solid var(--line2); overflow:hidden}
+.hack-bar .zone{position:absolute; top:0; bottom:0; background:rgba(55,214,122,.28); border-left:1px solid var(--green); border-right:1px solid var(--green)}
+.hack-bar .cursor{position:absolute; top:-2px; bottom:-2px; width:3px; background:var(--amber); box-shadow:0 0 10px var(--amber)}
+.hack-bar .ticks{position:absolute; inset:0; background:repeating-linear-gradient(to right, rgba(255,255,255,.06) 0 1px, transparent 1px 16px)}
+.hack-stat{display:flex; justify-content:space-between; font-size:11px; color:var(--dim)}
+.hack-stat .lives{color:var(--red); letter-spacing:2px}
+.hack-stat .hits{color:var(--green)}
+.hack.flash{animation:flash .18s}
+@keyframes flash{from{filter:brightness(2.2)}to{filter:none}}
+
+/* ---------------- Стартовый экран ---------------- */
+#start{position:fixed; inset:0; z-index:60; background:
+  radial-gradient(ellipse at 50% 30%, #131b26 0%, #05070b 70%); display:flex; align-items:center; justify-content:center; padding:20px}
+.start-box{max-width:620px; text-align:center; border:2px solid var(--line2); background:rgba(10,14,20,.9); padding:30px 34px;
+  box-shadow:0 0 0 1px #000, 0 30px 90px rgba(0,0,0,.8)}
+.start-box h1{font-size:34px; letter-spacing:6px; color:var(--green); text-shadow:0 0 24px rgba(55,214,122,.5)}
+.start-box h1 span{color:var(--cyan); text-shadow:0 0 24px rgba(65,199,240,.5)}
+.tagline{font-size:11px; color:var(--dim); letter-spacing:1.4px; margin:8px 0 16px}
+.intro{font-size:12px; line-height:1.7; color:var(--txt); text-align:left; border-left:2px solid var(--line2); padding-left:14px; margin-bottom:20px}
+.start-btns{display:flex; gap:10px; justify-content:center; margin-bottom:18px}
+.start-btns button{border:1px solid var(--line2); padding:10px 22px; letter-spacing:2px; font-size:12px; background:#0a0f16}
+.start-btns button.primary{border-color:var(--green); color:var(--green)}
+.start-btns button.primary:hover{background:var(--green); color:#06120c}
+.start-btns button:hover{border-color:var(--cyan); color:var(--cyan)}
+.start-btns button:disabled{opacity:.35; cursor:not-allowed}
+.controls{list-style:none; text-align:left; font-size:11px; color:var(--dim); line-height:1.9; border-top:1px solid var(--line); padding-top:14px}
+.controls b{color:var(--txt)}
+.ver{margin-top:14px; font-size:10px; color:#41505f; letter-spacing:1px}
+
+@media (max-width:760px){
+  .mod{min-width:88px; padding:4px 8px}
+  .brand{min-width:110px; padding:4px 10px}
+  .logo{font-size:12px}
+  #hint{gap:10px; font-size:9px}
+  .start-box{padding:20px}
+  .start-box h1{font-size:24px; letter-spacing:3px}
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header id="hud">
+    <div class="brand">
+      <div class="logo">BASEMENT<span>OPS</span></div>
+      <div class="town">Милл-Крик, Огайо</div>
+    </div>
+
+    <div class="mod money">
+      <span class="lbl">Наличные</span>
+      <span class="val" id="h-money">$0</span>
+      <span class="sub" id="h-net">+$0/сут</span>
+    </div>
+
+    <div class="mod wallet">
+      <span class="lbl">Кошелёк MC</span>
+      <span class="val" id="h-coins">0.0000</span>
+      <span class="sub" id="h-price">$412 <i id="h-trend">▲</i></span>
+    </div>
+
+    <div class="mod power">
+      <span class="lbl">Нагрузка</span>
+      <span class="val" id="h-power">0.0 / 4.0 кВт</span>
+      <div class="bar"><i id="h-powerbar"></i></div>
+    </div>
+
+    <div class="mod temp">
+      <span class="lbl">Температура</span>
+      <span class="val" id="h-temp">21°C</span>
+      <span class="sub" id="h-throttle">без троттлинга</span>
+    </div>
+
+    <div class="mod rep">
+      <span class="lbl">Репутация</span>
+      <span class="val" id="h-rep">0</span>
+      <span class="sub" id="h-demand">спрос 16U</span>
+    </div>
+
+    <div class="mod clock">
+      <span class="lbl" id="h-day">День 1</span>
+      <span class="val" id="h-time">07:00</span>
+      <div class="speeds">
+        <button data-speed="1" class="on">x1</button><button data-speed="2">x2</button><button data-speed="4">x4</button>
+      </div>
+    </div>
+
+    <div class="mod tools">
+      <button id="btn-zoom" title="Масштаб (Z)">3×</button>
+      <button id="btn-sound" title="Звук (M)">♪</button>
+      <button id="btn-menu" title="Меню (Esc)">≡</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="game" width="400" height="225"></canvas>
+    <div id="scanlines"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="placebar" class="hidden"></div>
+    <div id="pausebadge" class="hidden">ПАУЗА</div>
+  </main>
+
+  <footer id="hint">
+    <span><b>WASD</b> ходить</span><span><b>Shift</b> бежать</span><span><b>E</b> взаимодействие</span>
+    <span><b>B</b> склад</span><span><b>X</b> убрать железо</span><span><b>Space</b> взлом</span>
+    <span><b>Esc</b> меню</span><span class="right" id="hint-status"></span>
+  </footer>
+
+  <div id="toasts"></div>
+
+  <div id="modal" class="hidden">
+    <div class="win">
+      <div class="win-head"><span id="win-title">Терминал</span><button id="win-close">✕</button></div>
+      <div id="win-tabs"></div>
+      <div id="win-body"></div>
+      <div id="win-foot"></div>
+    </div>
+  </div>
+
+  <div id="start">
+    <div class="start-box">
+      <h1>BASEMENT<span>OPS</span></h1>
+      <p class="tagline">Милл-Крик, Огайо · 2 148 человек · один бывший айтишник</p>
+      <p class="intro">Тебя сократили в четверг. В пятницу ты забрал из офиса списанную стойку,
+        поставил её в гараже и решил, что теперь будешь сдавать железо в аренду, майнить по ночам
+        и брать левые заказы на взлом. Городок маленький. Никто не спросит.</p>
+      <div class="start-btns">
+        <button id="btn-new" class="primary">НОВАЯ ИГРА</button>
+        <button id="btn-continue">ПРОДОЛЖИТЬ</button>
+      </div>
+      <div class="sect" style="text-align:left">Первые шаги</div>
+      <ul class="controls" style="border:0;padding:0;margin-bottom:14px">
+        <li><b>1.</b> Стол слева вверху → терминал → <b>ЗАКАЗЫ</b>: быстрые деньги и репутация</li>
+        <li><b>2.</b> Верстак внизу слева → каталог: стойка в аренду или майнинг-ферма</li>
+        <li><b>3.</b> Купленное лежит на складе (<b>B</b>) — поставь в комнате, где свободно</li>
+        <li><b>4.</b> Следи за щитком: перегруз выбьет пробки, перегрев срежет доход</li>
+        <li><b>5.</b> Кровать справа → сон до 07:00 и отчёт за сутки</li>
+      </ul>
+      <ul class="controls">
+        <li><b>WASD / стрелки</b> — ходить, <b>Shift</b> — бежать</li>
+        <li><b>E</b> — взаимодействие со столом, щитком, кроватью, железом</li>
+        <li><b>B</b> — склад, <b>X</b> — убрать устройство под курсором</li>
+        <li><b>R</b> — повернуть при установке, <b>Esc</b> — отмена / меню</li>
+      </ul>
+      <p class="ver">прототип v0.1 · база геймплея, без сюжета</p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ---- src/art.js ---- */
+/* СГЕНЕРИРОВАНО tools/genart.py — не редактировать вручную. */
+(function (HG) {
+  HG.ART = {"palette":{".":null,"0":"#0a0910","1":"#141220","2":"#221d31","3":"#322b46","4":"#443c5c","5":"#564c73","6":"#6b5f8b","w":"#5f4229","W":"#7a5636","x":"#916a45","X":"#a98157","g":"#333846","G":"#474e5e","h":"#616a7c","H":"#8792a4","s":"#08201a","S":"#37d67a","T":"#a9f5cf","r":"#e0483f","o":"#f2913d","y":"#f5d94e","b":"#4a72e8","c":"#41c7f0","p":"#9d5cf0","k":"#e9e4d8","K":"#bdb7a8","n":"#2b6a4a","N":"#3f9b6c","f":"#f2b48c","F":"#cf8f68","j":"#2a3a57","J":"#3a5178","u":"#272c3a","U":"#363d50","v":"#4b556e","e":"#6d3a26","E":"#8a4e33","q":"#12151d","Q":"#1d212b","z":"#c39a2b","Z":"#e6c65c","t":"#6d1f22","R":"#a52a2a","l":"#fff4d6","a":"#8fb8e8","A":"#5d84c4","d":"#2b3550","D":"#1a2136","i":"#f7e9a0"},"paletteNight":{".":null,"0":"#0a0910","1":"#141220","2":"#221d31","3":"#322b46","4":"#443c5c","5":"#564c73","6":"#6b5f8b","w":"#3b2a1c","W":"#4d3722","x":"#5c4530","X":"#6b5340","g":"#22262f","G":"#474e5e","h":"#616a7c","H":"#8792a4","s":"#08201a","S":"#37d67a","T":"#a9f5cf","r":"#8c3a3a","o":"#f2913d","y":"#f5d94e","b":"#4a72e8","c":"#41c7f0","p":"#9d5cf0","k":"#8f93a8","K":"#5c6076","n":"#16302a","N":"#1d4235","f":"#f2b48c","F":"#cf8f68","j":"#2a3a57","J":"#3a5178","u":"#272c3a","U":"#363d50","v":"#4b556e","e":"#6d3a26","E":"#8a4e33","q":"#12151d","Q":"#1d212b","z":"#c39a2b","Z":"#e6c65c","t":"#3a1a24","R":"#a52a2a","l":"#c9d2ff","a":"#141d38","A":"#0d1428","d":"#141a2c","D":"#1a2136","i":"#ffd97a"},"sprites":{"floor_wood":{"w":16,"h":16,"rows":["XXXXXXXXXXXXXXXX","xxxxxxxxxxxxxxxx","xWWWWWxxxxxxxxxx","xxxxxxxxxXXXXxxx","xxxxxxxxxxxxxxxx","xxxxWWWWWWxxxxxx","xxxxxxxxxxxxxxxx","WWWWWWWWWWWWWWWW","XXXXXXXXXXXXXXXX","xxxxxxxxxxxxxxxx","xxWWWWWWxxxxxxxx","xxxxxxxxxxxXXXxx","xxxxxxxxxxxxxxxx","xxxxxxWWWWWxxxxx","xxxxxxxxxxxxxxxx","WWWWWWWWWWWWWWWW"]},"floor_wood2":{"w":16,"h":16,"rows":["XXXXXXXXXXXXXXXX","xxxxxxXXXXxxxxxx","xxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxx","xWWWWWxxxxxxxxxx","xxxxxxxxxxxxWWWx","xxxxxxxxxxxxxxxx","WWWWWWWWWWWWWWWW","XXXXXXXXXXXXXXXX","xxxxxxxxWWWWWxxx","xxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxx","xxXXXXxxxxxxxxxx","xxxxxxxxxxxxxxxx","xxxxxxxxxxWWWWxx","WWWWWWWWWWWWWWWW"]},"floor_wood3":{"w":16,"h":16,"rows":["XXXXXXXXXXXXXXXX","xxxxxxxxxxxWxxxx","xxWWWWxxxxxWxxxx","xxxxxxxxxxxWxWWx","xxxxxxXXXXxWxxxx","xxxxxxxxxxxWxxxx","xxxxxxxxxxxWxxxx","WWWWWWWWWWWWWWWW","XXXXXXXXXXXXXXXX","xxxxWxxxxxxxxxxx","xxxxWxxWWWWxxxxx","xxxxWxxxxxxxxxxx","xxxxWxxxxxxxWWWx","xXXXWxxxxxxxxxxx","xxxxWxxxxxxxxxxx","WWWWWWWWWWWWWWWW"]},"floor_wood4":{"w":16,"h":16,"rows":["XXXXXXXXXXXXXXXX","xxxxxxxxxxxxxxxx","xxxxxxxxxxXXXxxx","xxxWWWWWWxxxxxxx","xxxxxxxxxxxxxxxx","xWWWWxxxxxxxxxxx","xxxxxxxxxxxxxxxx","WWWWWWWWWWWWWWWW","XXXXXXXXXXXXXXXX","xxxxxxxxxWxxxxxx","xxxxxxxxxWxXXXXx","xxWWWWWxxWxxxxxx","xxxxxxxxxWxxxxxx","xxxxxxxxxWxxxxxx","xxxxxWWWWWxxxxxx","WWWWWWWWWWWWWWWW"]},"floor_mat":{"w":16,"h":16,"rows":["QQQQQQQQQQQQQQQQ","QGgggGgggGgggGgg","Qggggggggggggggg","Qggggggggggggggg","Qggggggggggggggg","QGgggGgggGgggGgg","Qggggggggggggggg","Qggggggggggggggg","Qggggggggggggggg","QGgggGgggGgggGgg","Qggggggggggggggg","Qggggggggggggggg","Qggggggggggggggg","QGgggGgggGgggGgg","Qggggggggggggggg","Qggggggggggggggg"]},"floor_concrete":{"w":16,"h":16,"rows":["GGGGGGGGGGGGGGGG","GGgGGGGGGGGgGGGG","GGGGGGhGGGGGGGGG","GGGGGGGGGGGGGgGG","GgGGGGGGGGGGGGGG","GGGGGGGGgGGGGGGG","GGGGhGGGGGGGGGGg","GGGGGGGGGGGGgGGG","GGGGGGGGGGGGGGGG","GGgGGGGGGhGGGGGG","GGGGGGGGGGGGGGGG","GGGGGGgGGGGGGGGG","GGGGGGGGGGGGGgGG","GGhGGGGGGGGGGGGG","GGGGGGGGgGGGGGGG","GGGGGGGGGGGGGGGG"]},"floor_concrete2":{"w":16,"h":16,"rows":["GGGGGGGGGGGGGGGG","GGGGGGGGgGGGGGgG","GgGGGgGGGGGGGGGG","GGGGGGGGGhGGGGGG","GGGGGGGGGGGGGGGG","GGGGGGgGGGGGGGGG","GGGGGGGGGGGhGGGG","GGGgGGGGGGGGGGGG","GGGGGGGgGGGGGGGG","GGGGGGGGGGGGGGGG","GGGGGGGGGGGGGGGg","GGGGgGGGGGGGGGGG","GGGGGGGGGGhGGGGG","GGGGGGGGGGGGGGGG","GgGGGGGGGGGGgGGG","GGGGGGGGGGGGGGGG"]},"wall_top":{"w":16,"h":16,"rows":["2222222222222222","2222222222222222","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","5555555555555555"]},"wall_face":{"w":16,"h":16,"rows":["4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","4445444444454444","1111111111111111","wwwwwwwwwwwwwwww","WWWWWWWWWWWWWWWW","wwwwwwwwwwwwwwww","1111111111111111"]},"wall_left":{"w":16,"h":16,"rows":["1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356","1133333333333356"]},"wall_right":{"w":16,"h":16,"rows":["6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311","6533333333333311"]},"wall_bottom":{"w":16,"h":16,"rows":["6666666666666666","5555555555555555","4444444444444444","3333333333333333","3333333333333333","3333333333333233","3332333333333333","3333333333333333","3333333333333333","3333333332333333","3333333333333333","3333333333333333","3333323333333333","3333333333333333","3333333333333333","3333333333333333"]},"window":{"w":32,"h":32,"rows":["wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww","wWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw","wWAAAAAAAAAAAAAWwAAAAAAAAAAAAAWw","wWAAAAAAAAAAAAAWwAAAAAAAAAAAAAWw","wWAAAAAkkkAAAAAWwAAAAAAAAAAAAAWw","wWAAAAkkkkkAAAAWwAAAAAAAAAAAAAWw","wWaaaaaaaaaaaaaWwaaaaaakkkaaaaWw","wWaaaaaaaaaaaaaWwaaaakkkkkkaaaWw","wWaaaaaaaaaaaaaWwaaaaaaaaaaaaaWw","wWaaaaaaaaaaaaaWwaaaaaaaaaaaaaWw","wWaaaaaaaaaaaaaWwaaaaaaaaaaaaaWw","wWanaddddaaanaaWwanaaaaanaaanaWw","wWanddddddaanaaWwanaNNNanaaanaWw","wWnnddddddnnnntWwnnnnnnnttttttWw","wWaaddddddaaattWwtaNnnntttttttWw","wWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw","wWaaadaadaattttWwttnnnnnkiikikWw","wWaaadaadaaKKKKWwKKKawaakiikikWw","wWaaaddddaaKKKKWwKKKawaakkkkkkWw","wWaaadaadaaKKiiWwiiKawaakiikdkWw","wWaaadaadaaKKiiWwiiKawaakiikdkWw","wWaaaaaaaaaKKKKWwKKKawaakkkkkkWw","wWaaaaaaaaaKKKKWwKKKawaakkkkkkWw","wWKKKKKrrrrKKKKWwKKKKKKKKKKKKKWw","wWggggrrrrrrgggWwgggggggggggggWw","wWggggrrrrrrgggWwgggggggggggggWw","wWgyygg0yg0yyggWwggyyggyyggyygWw","wWgggggggggggggWwgggggggggggggWw","wWgggggggggggggWwgggggggggggggWw","XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX","WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"]},"door":{"w":32,"h":32,"rows":["wwwwwwwwwwwqqqqqqqqqqwwwwwwwwwww","wWWWWWWWWWWqrrrqrrqrqWWWWWWWWWWw","wWWWWWWWWWWqqqqqqqqqqWWWWWWWWWWw","wWWggggggggggggggggggggggggggWWw","wWWgGGGGGGGGGGGggGGGGGGGGGGGgWWw","wWWgGGGGGssssssggssssssGGGGGgWWw","wWWgGGGGGsaaaaaggaaaaasGGGGGgWWw","wWWggggggsaaakkggaaaaasggggggWWw","wWWghhhhhsaaaaaggaaaaashhhhhgWWw","wWWgGGGGGsaaaaaggaaaaasGGGGGgWWw","wWWgGGGGGssssssggssssssGGGGGgWWw","wWWgGGGGGGGGGGGggGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWggggggggggggggggggggggggggWWw","wWWghhhhhhhhhhhhhhhhhhhhhhhhgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGHHHGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGHHHGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGggGGgWWw","wWWggggggggggggggggggggggggggWWw","wWWghhhhhhhhhhhhhhhhhhhhhhhhgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWggggggggggggggggggggggggggWWw","wWWghhhhhhhhhhhhhhhhhhhhhhhhgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","wWWgGGGGGGGGGGGGGGGGGGGGGGGGgWWw","11111111111111111111111111111111"]},"desk":{"w":48,"h":32,"rows":["......qqqqqqqqqqqqqqqqqqqqq.....................","......qQQQQQQQQQQQQQQQQQQQq.....................","......qQsssssssssssssssssQq.....................","......qQsSSSSSSssssssssssQq.....................","......qQsssssssssssssssssQq.....................","......qQsSSSSSSSSSSssssssQq.....................","......qQsssssssssssssssssQq.....................","......qQsTTTTsSSSSSSSssssQq.....................","......qQsssssssssssssssssQq.....................","......qQsTsSSSsssssssssssQq......kkkkk..........","......qQsssssssssssssssssQq......rrrrr..........","......qQQQQQQQQQQQQQQQQQQQq......kkkkkk.........","XXXXXXqqqqqqqqqqqqqqqqqqqqqXXXXXXkkkkkkXXXXXXXXX","xxxxxxxxxxxxxxGGGGGxxxxxxxxxxxxxxkkkkkkkkkkkkkxx","xxxxxxxhhhhhhhhhhhhhhhhhhhxxHKHxxxxxxxkKKKKKKkxx","xxxxxxxGgGgGgGgGgGgGgGgGgGxxHHHxxxxxxxkKKKKkkkxx","wwwwwwwGGGGGGGGGGGGGGGGGGGwwHHHwwwwwwwwwwwwwwwww","wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww","..Wwww.ggggggggg................wwwwwwwwwwwwww..","..Wwww.gGGGGGGGg................wWWWWWWWWWWWWw..","..Wwww.gGgggggGg................wWWWWzzzzWWWWw..","..Wwww.gGgggggGg................wWWWWWWWWWWWWw..","..Wwww.gGgggggGg................wwwwwwwwwwwwww..","..Wwww.gGGGGGGGg................wWWWWWWWWWWWWw..","..Wwww.gGGGGGGGg................wWWWWWWWWWWWWw..","..Wwww.gGcGSGGGg................wWWWWzzzzWWWWw..","..Wwww.gGGGGGGGg................wWWWWWWWWWWWWw..","..Wwww.gGhhhhhGg................wwwwwwwwwwwwww..","..Wwww.gGhhhhhGg................wWWWWWWWWWWWWw..","..Wwww.gGhhhhhGg................wWWWWWWWWWWWWw..","..Wwww.gGhhhhhGg................wWWWWzzzzWWWWw..","..Wwww.ggggggggg................wwwwwwwwwwwwww.."]},"chair":{"w":16,"h":24,"rows":["..0uuuuuuuuuu0..","..0uUUUUUUUUu0..","..0uUUUUUUUUu0..","..0uUvvvvvvUu0..","..0uUUUUUUUUu0..","..0uUUUUUUUUu0..","..0uUvvvvvvUu0..","..0uUUUUUUUUu0..","..0uUUUUUUUUu0..","..0uUUUUUUUUu0..","..0uuuuuuuuuu0..",".0vvvvvvvvvvvv0.",".0UUUUUUUUUUUU0.",".0UUUUUUUUUUUU0.",".0UUUUUUUUUUUU0.",".0uuuuuuuuuuuu0.","..00000GG00000..","......0GG0......","......0GG0......","....000GG000....","...0gggggggg0...","..0H00000000H0..","...0g00H0.0g0...","....0..0...0...."]},"bed":{"w":32,"h":48,"rows":["wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww","wWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw","wWXXXXXXXXXXXXXXXXXXXXXXXXXXXXWw","wWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw","wWwwwwwwwwwwwwwwwwwwwwwwwwwwwwWw","wWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWw","wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww","wKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKw","wKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKw","wKKkkkkkkkkkkkkkkkkkkkkkkkkkkKKw","wKKkkkkkkkkkkkkkkkkkkkkkkkkkkKKw","wKKkKKKKKKKKKKKKKKKKKKKKKKKKkKKw","wKKkkkkkkkkkkkkkkkkkkkkkkkkkkKKw","wKKkkkkkkkkkkkkkkkkkkkkkkkkkkKKw","wKKkkkkkkkkkkkkkkkkkkkkkkkkkkKKw","wKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKw","wJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjJJJJJJJJJJJJJJJJJJJJJJJJJJJJjw","wjJJJJJJJJJJJJJJJJJJJJJJJJJJJJjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjJJJJJJJJJJJJJJJJJJJJJJJJJJJJjw","wjJJJJJJJJJJJJJJJJJJJJJJJJJJJJjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjJJJJJJJJJJJJJJJJJJJJJJJJJJJJjw","wjJJJJJJJJJJJJJJJJJJJJJJJJJJJJjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjw","wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw","wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw","wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw","wkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkw","XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX","WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"]},"shelf":{"w":16,"h":48,"rows":["wwwwwwwwwwwwwwww","wWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wW0rrW0bW0NNW0zw","wXXXXXXXXXXXXXXw","wwwwwwwwwwwwwwww","wWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWw","wWGGGGGWWWWWWWWw","wWGGGGGWWWWWWWWw","wWGGGGGWQQQQQWWw","wWGGGGGWQSQcQWWw","wWGGGGGWQQQQQWWw","wWGGGGGWQQQQQWWw","wWGGGGGWQQQQQWWw","wWGGGGGWQQQQQWWw","wXXXXXXXXXXXXXXw","wwwwwwwwwwwwwwww","wWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWw","wWWWWWWWWWWWWWWw","wWXXXXXXXXXXXXWw","wWXXXkkkkkkXXXWw","wWXXXkkkkkkXXXWw","wWwwwwwwwwwwwwWw","wWXXXXXXXXXXXXWw","wWXXXXXXXXXXXXWw","wWXXXXXXXXXXXXWw","wWXXXXXXXXXXXXWw","wXXXXXXXXXXXXXXw","wwwwwwwwwwwwwwww","wWWWWWWWWWWWWWWw","wWGGGGGGWWWWWWWw","wWGGGGGGWtttttWw","wWGGGGGGWtttttWw","wWGGGGGGWtttttWw","wWGGGGGGWtttttWw","wWGGGGGGWtttttWw","wwwwwwwwwwwwwwww"]},"fridge":{"w":16,"h":32,"rows":["gggggggggggggggg","gGGGGGGGGGGGGGGg","gGQQQQQQQQQGSSQg","gGQsssssssQGQQQg","gGQSSSSsssQGGGGg","gGQsssssssQGhhhg","gGQsssssssQGhhhg","gGQQQQQQQQQGhhhg","gGGGGGGGGGGGGGGg","gggggggggggggggg","GGGGGGGGGGGGGGGG","GkkkkkkkkkkkkkkG","GHHHHHHHHHHHHHHG","GHHHHHHHHHHHHHHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHHHHG","GHHHHHHHHHHHHHHG","GGGGGGGGGGGGGGGG","GHHHHHHHHHHHHHHG","GHHHHHHHHHHHggHG","GHHHHHHHHHHHggHG","GHkkkkkHHHHHggHG","GHkrkkkHHHHHggHG","GHkkkbkHHHHHHHHG","GHkkkkkHHHHHHHHG","GHHHHHHHHHHHHHHG","GGGGGGGGGGGGGGGG"]},"workbench":{"w":48,"h":32,"rows":["WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW","WwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwW","WWWHHHHWWWrrrWWWWWWWWWWWWWQQQQQWWWWWzzWWWWWWWWWW","WwWHHHHwWWrrrwWWhhhhhhwWWwQcccQwWWwWzzWWwWGGGGwW","WWWWHHWWWWWrWWWWhhhhhhWWWWQcccQWWWWWzzWWWWGGGGWW","WwWWHHWwWWwrWwWWhWWwWWwWWwQcccQwWWwWzzWWwWGGGGwW","WWWWHHWWWWWrWWWWhWWWWWWWWWQQQQQWWWWWzzWWWWGGGGWW","WwWWHHWwWWwrWwWWhWWwWWwWWwWWwWWwWWwzzzzWwWWwWWwW","WWWWWWWWWWWrWWWWWWWWWWWWWWWWWWWWWWWzzzzWWWWWWWWW","WwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwWWwW","XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww","wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww","..wwww....................................wwww..","..wwww....................................wwww..","..wwww..wwwwwwwwwwwwww....................wwww..","..wwww..wXXXXXXXXXXXXw....................wwww..","..wwww..wXXXkkkkkkXXXw....................wwww..","..wwww..wXXXkkkkkkXXXw........hhhh........wwww..","..wwww..wXXXXXXXXXXXXw...gggggggggggggg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wwwwwwwwwwwwww...gGGhhhhhhhhGGg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wXXXXXXXXXXXXw...gGGGGGGGGGGGGg...wwww..","..wwww..wwwwwwwwwwwwww...gggggggggggggg...wwww.."]},"plant":{"w":16,"h":24,"rows":[".....0NNNN0.....",".....0nnnn0.....","....0NNNNN0.....","....0NNNNN0.....","....0nnnnn000...","...000000NNNN0..","..0NNNN00NNNN0..","..0NNNN00nnnn0..","..0nnnnnn0000...","..00000nn00000..",".0NNNN0nn0NNNN0.",".0NNNN0nn0NNNN0.",".0nnnn0nn0nnnn0.","..00000nn00000..","......0nn0......","...0000nn0000...","..0RRRRnnRRRR0..","...0RRRRRRRR0...","...0tttttttt0...","...0tttttttt0...","...0tttttttt0...","...0tttttttt0...","...0tttttttt0...","...0tttttttt0..."]},"box":{"w":16,"h":16,"rows":["................","................","xxxxxxxxwxxxxxxx","wXXXXXXxwXXXXXXw","wXXXXXXxwXXXXXXw","wXXXXXXxwXXXXXXw","wXkkkkkxwXXXXXXw","wXkKKKkxwXXXXXXw","wXkKKkkxwXXXXXXw","wXkkkkkxwXXXXXXw","wXXXXXXxwXXXXXXw","wXXXXXXxwXXXXXXw","wXXXXXXxwXXXXXXw","wXXXXXXxwXXXXXXw","wXXXXXXxwXXXXXXw","wwwwwwwxwwwwwwww"]},"boxes":{"w":16,"h":24,"rows":[".wwwwwwwwwwwww..",".wXXXXXwXXXXXw..",".wXXXXXwXXXXXw..",".wXkkkkkXXXXXw..",".wXkKKKkXXXXXw..",".wXkkkkkXXXXXw..",".wXXXXXwXXXXXw..",".wXXXXXwXXXXXw..",".wXXXXXwXXXXXw..",".wwwwwwwwwwwww..","XXXXXXwXXXXXXXXX","wxxxxxwxxxxxxxxw","wxxxxxwxxxxxxxxw","wxxxxxwxxxxxxxxw","wxxxxxwxxkkkkkxw","wxxxxxwxxkKKKkxw","wxxxxxwxxkkkkkxw","wxxxxxwxxkkkkkxw","wxxxxxwxxxxxxxxw","wxxxxxwxxxxxxxxw","wxxxxxwxxxxxxxxw","wxxxxxwxxxxxxxxw","wxxxxxwxxxxxxxxw","wwwwwwwwwwwwwwww"]},"pizza":{"w":16,"h":10,"rows":["................","wwwwwwwwwwwwwwww","wXXXXXXXXXXXXXXw","wXXxxxxxxxxxxXXw","wXXxRRRRRRRRxXXw","wXXxxRxxxRxxxXXw","wXXxxxxxxxxxxXXw","wXXXXXXXXXXXXXXw","wwwwwwwwwwwwwwww","................"]},"cans":{"w":16,"h":10,"rows":["................",".HHHH.HHHH.HHHH.",".cccc.rrrr.SSSS.",".cccc.rrrr.SSSS.",".ckcc.rkrr.SkSS.",".cckc.rrkr.SSkS.",".cccc.rrrr.SSSS.",".cccc.rrrr.SSSS.",".gggg.gggg.gggg.","................"]},"cable":{"w":16,"h":16,"rows":["................","................","................","................","................","................","......yyy.......","......yyy.......","qq....yyyq......","..qq..yyy.qq....","....qq......qq..","......qq......qq","................","................","................","................"]},"rug":{"w":64,"h":48,"rows":["wRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwR","RttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttR","RtzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzztR","RtzttttttttttttttttttttttttttttttttttttttttttttttttttttttttttztR","RtztRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttzzttttttzzttttttzzttttttzzttttttzzttttttzztttttttRtztR","RtztRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttRRttttttRRttttttRRttttttRRttttttRRttttttRRtttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttzzttttttzzttttttzzttttttzzttttttzzttttttzztttttttRtztR","RtztRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttRRttttttRRttttttRRttttttRRttttttRRttttttRRtttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttzzttttttzzttttttzzttttttzzttttttzzttttttzztttttttRtztR","RtztRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttRRttttttRRttttttRRttttttRRttttttRRttttttRRtttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttzzttttttzzttttttzzttttttzzttttttzzttttttzztttttttRtztR","RtztRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttRzzRttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRtttttRRttttttRRttttttRRttttttRRttttttRRttttttRRtttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRttttttttttttttttttttttttttttttttttttttttttttttttttttttRtztR","RtztRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRtztR","RtzttttttttttttttttttttttttttttttttttttttttttttttttttttttttttztR","RtzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzztR","RttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttR","RwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRwRw"]},"breaker":{"w":16,"h":20,"rows":["gggggggggggggggg","ghhhhhhhhhhhhhhg","gGGGGGGGGGGGGGGg","gGQQQQQQQQQQQQGg","gGQHHQHHQHHQHHGg","gGQHHQHHQHHQHHGg","gGQHHQHHQHHQHHGg","gGQHHQHHQHHQHHGg","gGQSQQrQQSQQrQGg","gGQQQQQQQQQQQQGg","gGQQQQQQQQQQQrGg","gGQQQQQQQQQQQQGg","gGQQQQQQQQQQQQGg","gGGGGGGGGGGGGGGg","gGyyyyyyyyyyyyGg","gGyyyyy0yyyyyyGg","gGyyyyy0yyyyyyGg","gGyyyyy0yyyyyyGg","gGGGGGGGGGGGGGGg","gggggggggggggggg"]},"ac":{"w":32,"h":16,"rows":["KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK","KllllllllllllllllllllllllllllllK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkGGGGGGGGkkkkkkkkkkkkkkKKKKKkkK","KkGcGSGGGGkkkkkkkkkkkkkkKKKKKkkK","KkGGGGGGGGkkkkkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkKKKKKKKKKKKKKKKKKKKKKKKKKKKKkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkKKKKKKKKKKKKKKKKKKKKKKKKKKKKkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkKKKKKKKKKKKKKKKKKKKKKKKKKKKKkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK","..KKKKKKKKKKKKKKKKKKKKKKKKKKKK..","..gggggggggggggggggggggggggggg.."]},"poster":{"w":16,"h":16,"rows":["QQQQQQQQQQQQQQQQ","QqqqqqqqqqqqqqqQ","QqqqnqqqSqqqqqqQ","QqqqqqnqqqqqSqqQ","QqqqqSqqnqqqqqqQ","QqqqqqqqqqqqqqqQ","QqSqqqSSSSqqnSqQ","QqqqqqSSSSqqqqqQ","QqqnqqqqqqqqqqqQ","QqqSqqSqqSqqqqqQ","QqqqqqqqqqqqqqqQ","QqqqqqqqqnqSqqqQ","QqqqSqqqqqqnqqqQ","QqqqqqqqSqqqqnqQ","QqqqqqqqqqqqqqqQ","QQQQQQQQQQQQQQQQ"]},"poster2":{"w":16,"h":16,"rows":["1111111111111111","1pppppppppppppp1","1p111111111111p1","1p111111111111p1","1p1yyyy1yyyyy1p1","1p111111111111p1","1p1cccccccc111p1","1p111111111111p1","1pppppppppppppp1","1pppppppppppppp1","1ppp11111111ppp1","1ppp1y1111y1ppp1","1ppp11111111ppp1","1ppp11rrrr11ppp1","1pppppppppppppp1","1111111111111111"]},"whiteboard":{"w":32,"h":20,"rows":["KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkkkbbbbbbbbkkkK","KkkbbbbbbbbbbbbkkkkkbbbbbbbbkkkK","KkkkkkkkkkkkkkkkkkkkbbkbbbbbkkkK","KkkkkkkkkkkkkkkkkkkkbbbbbkbbkkkK","KkkbbbbbbbbkkkkkkkkkbbbbbbbbkkkK","KkkkkkkkkkkkkkkkkkkkbbbbbbbbkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkrrrrrrrrrrrrrrrrkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkrrrrrrrrrrkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkkkgggggggggkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkK","KkkkkkkkkkkkrrrrrkkbbbbkkkkkkkkK","GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG","GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"]},"router":{"w":16,"h":12,"rows":["...K........K...","...H........H...","...H........H...","...H........H...","...H........H...",".qqqqqqqqqqqqqq.",".qGGGGGGGGGGGGq.",".qQQQQQQQQQQQQq.",".qQQQQQQQQQQQQq.",".qQSQSQcQyQQQQq.",".qQQQQQQQQQQQQq.",".qqqqqqqqqqqqqq."]},"rack":{"w":16,"h":32,"rows":["qqqqqqqqqqqqqqqq","qGGGGGGGGGGGGGGq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qhhhhhhhhhhhhhhq","qGGGGGGGGGGGGGGq","qGGGGGGGGGGGGGGq","qgHggggggggggHgq","qggggggggggggggq"]},"rack_leds0":{"w":16,"h":32,"rows":["................","................","................","................","................","...S.y......Sc..","................","................","................","................","................","...g.S......gg..","................","................","................","................","................","...y.g......gg..","................","................","................","................","................","...S.y......gc..","................","................","................","................","................","................","................","................"]},"rack_leds1":{"w":16,"h":32,"rows":["................","................","................","................","................","...c.g......gg..","................","................","................","................","................","...y.c......gg..","................","................","................","................","................","...g.y......gc..","................","................","................","................","................","...c.g......Sg..","................","................","................","................","................","................","................","................"]},"rack_leds2":{"w":16,"h":32,"rows":["................","................","................","................","................","...g.c......gg..","................","................","................","................","................","...S.g......gc..","................","................","................","................","................","...c.S......Sg..","................","................","................","................","................","...g.c......gg..","................","................","................","................","................","................","................","................"]},"rack_m":{"w":16,"h":38,"rows":["qqqqqqqqqqqqqqqq","qGGGGGGGGGGGGGGq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qhhhhhhhhhhhhhhq","qGGGGGGGGGGGGGGq","qGGGGGGGGGGGGGGq","qgHggggggggggHgq","qggggggggggggggq"]},"rack_m_leds0":{"w":16,"h":38,"rows":["................","................","................","................","................","...S.y......Sc..","................","................","................","................","................","...g.S......gg..","................","................","................","................","................","...y.g......gg..","................","................","................","................","................","...S.y......gc..","................","................","................","................","................","...g.S......Sg..","................","................","................","................","................","................","................","................"]},"rack_m_leds1":{"w":16,"h":38,"rows":["................","................","................","................","................","...c.g......gg..","................","................","................","................","................","...y.c......gg..","................","................","................","................","................","...g.y......gc..","................","................","................","................","................","...c.g......Sg..","................","................","................","................","................","...y.c......gg..","................","................","................","................","................","................","................","................"]},"rack_m_leds2":{"w":16,"h":38,"rows":["................","................","................","................","................","...g.c......gg..","................","................","................","................","................","...S.g......gc..","................","................","................","................","................","...c.S......Sg..","................","................","................","................","................","...g.c......gg..","................","................","................","................","................","...S.g......gc..","................","................","................","................","................","................","................","................"]},"rack_l":{"w":16,"h":44,"rows":["qqqqqqqqqqqqqqqq","qGGGGGGGGGGGGGGq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qGGGGGGGGGGGGGGq","qQqqqqQgggggggQq","qQqqqqQQQQQQQQQq","qQqqqqQgggggggQq","qqqqqqqqqqqqqqqq","qggggggggggggggq","qhhhhhhhhhhhhhhq","qGGGGGGGGGGGGGGq","qGGGGGGGGGGGGGGq","qgHggggggggggHgq","qggggggggggggggq"]},"rack_l_leds0":{"w":16,"h":44,"rows":["................","................","................","................","................","...S.y......Sc..","................","................","................","................","................","...g.S......gg..","................","................","................","................","................","...y.g......gg..","................","................","................","................","................","...S.y......gc..","................","................","................","................","................","...g.S......Sg..","................","................","................","................","................","...y.g......gg..","................","................","................","................","................","................","................","................"]},"rack_l_leds1":{"w":16,"h":44,"rows":["................","................","................","................","................","...c.g......gg..","................","................","................","................","................","...y.c......gg..","................","................","................","................","................","...g.y......gc..","................","................","................","................","................","...c.g......Sg..","................","................","................","................","................","...y.c......gg..","................","................","................","................","................","...g.y......gc..","................","................","................","................","................","................","................","................"]},"rack_l_leds2":{"w":16,"h":44,"rows":["................","................","................","................","................","...g.c......gg..","................","................","................","................","................","...S.g......gc..","................","................","................","................","................","...c.S......Sg..","................","................","................","................","................","...g.c......gg..","................","................","................","................","................","...S.g......gc..","................","................","................","................","................","...c.S......gg..","................","................","................","................","................","................","................","................"]},"rig":{"w":32,"h":20,"rows":["HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","HGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","HqGhhhhhhhGqGhhhhhhhGqGhhhhhhhGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGQQQQQQcGqGQQQQQQcGqGQQQQQQcGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","Hqggggggggggggqqqqqqqqqqqqqqqqqh","HqgGGGGGGGGGGgqqQQQQQQqqqqqqqrqh","HqgGhhhhhhhhGgqqQSQQQQqrrrrrrrqh","HqgGGGGGGGGGGgqqQQQQQQqyyyyyyyqh","HqggggggggggggqqQQQQQQqqqqqqqqqh","Hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"]},"rig_fans0":{"w":32,"h":20,"rows":["................................","................................","................................","................................","................................","................................","...H.H..H....H.H.H.H....H..H.H..","....g..HgH....g...g....HgH..g...","...H.H..H....H.H.H.H....H..H.H..","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_fans1":{"w":32,"h":20,"rows":["................................","................................","................................","................................","................................","................................","....H..H.H...H.H..H....H.H.H.H..","...HgH..g.....g..HgH....g...g...","....H..H.H...H.H..H....H.H.H.H..","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_fans2":{"w":32,"h":20,"rows":["................................","................................","................................","................................","................................","................................","...H.H.H.H....H..H.H...H.H..H...","....g...g....HgH..g.....g..HgH..","...H.H.H.H....H..H.H...H.H..H...","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_m":{"w":32,"h":31,"rows":["HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","HGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","HqGhhhhhhhGqGhhhhhhhGqGhhhhhhhGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGQQQQQQcGqGQQQQQQcGqGQQQQQQcGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","HGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","HqGhhhhhhhGqGhhhhhhhGqGhhhhhhhGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGQQQQQQcGqGQQQQQQcGqGQQQQQQcGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","Hqggggggggggggqqqqqqqqqqqqqqqqqh","HqgGGGGGGGGGGgqqQQQQQQqqqqqqqrqh","HqgGhhhhhhhhGgqqQSQQQQqrrrrrrrqh","HqgGGGGGGGGGGgqqQQQQQQqyyyyyyyqh","HqggggggggggggqqQQQQQQqqqqqqqqqh","Hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"]},"rig_m_fans0":{"w":32,"h":31,"rows":["................................","................................","................................","................................","................................","................................","...H.H..H....H.H.H.H....H..H.H..","....g..HgH....g...g....HgH..g...","...H.H..H....H.H.H.H....H..H.H..","................................","................................","................................","................................","................................","................................","................................","................................","...H.H..H....H.H.H.H....H..H.H..","....g..HgH....g...g....HgH..g...","...H.H..H....H.H.H.H....H..H.H..","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_m_fans1":{"w":32,"h":31,"rows":["................................","................................","................................","................................","................................","................................","....H..H.H...H.H..H....H.H.H.H..","...HgH..g.....g..HgH....g...g...","....H..H.H...H.H..H....H.H.H.H..","................................","................................","................................","................................","................................","................................","................................","................................","....H..H.H...H.H..H....H.H.H.H..","...HgH..g.....g..HgH....g...g...","....H..H.H...H.H..H....H.H.H.H..","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_m_fans2":{"w":32,"h":31,"rows":["................................","................................","................................","................................","................................","................................","...H.H.H.H....H..H.H...H.H..H...","....g...g....HgH..g.....g..HgH..","...H.H.H.H....H..H.H...H.H..H...","................................","................................","................................","................................","................................","................................","................................","................................","...H.H.H.H....H..H.H...H.H..H...","....g...g....HgH..g.....g..HgH..","...H.H.H.H....H..H.H...H.H..H...","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_l":{"w":32,"h":42,"rows":["HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","HGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","HqGhhhhhhhGqGhhhhhhhGqGhhhhhhhGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGQQQQQQcGqGQQQQQQcGqGQQQQQQcGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","HGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","HqGhhhhhhhGqGhhhhhhhGqGhhhhhhhGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGQQQQQQcGqGQQQQQQcGqGQQQQQQcGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","HGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","HqGhhhhhhhGqGhhhhhhhGqGhhhhhhhGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGgggQgggGqGgggQgggGqGgggQgggGh","HqGQQQQQQQGqGQQQQQQQGqGQQQQQQQGh","HqGQQQQQQcGqGQQQQQQcGqGQQQQQQcGh","HqGGGGGGGGGqGGGGGGGGGqGGGGGGGGGh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","Hqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqh","Hqggggggggggggqqqqqqqqqqqqqqqqqh","HqgGGGGGGGGGGgqqQQQQQQqqqqqqqrqh","HqgGhhhhhhhhGgqqQSQQQQqrrrrrrrqh","HqgGGGGGGGGGGgqqQQQQQQqyyyyyyyqh","HqggggggggggggqqQQQQQQqqqqqqqqqh","Hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"]},"rig_l_fans0":{"w":32,"h":42,"rows":["................................","................................","................................","................................","................................","................................","...H.H..H....H.H.H.H....H..H.H..","....g..HgH....g...g....HgH..g...","...H.H..H....H.H.H.H....H..H.H..","................................","................................","................................","................................","................................","................................","................................","................................","...H.H..H....H.H.H.H....H..H.H..","....g..HgH....g...g....HgH..g...","...H.H..H....H.H.H.H....H..H.H..","................................","................................","................................","................................","................................","................................","................................","................................","...H.H..H....H.H.H.H....H..H.H..","....g..HgH....g...g....HgH..g...","...H.H..H....H.H.H.H....H..H.H..","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_l_fans1":{"w":32,"h":42,"rows":["................................","................................","................................","................................","................................","................................","....H..H.H...H.H..H....H.H.H.H..","...HgH..g.....g..HgH....g...g...","....H..H.H...H.H..H....H.H.H.H..","................................","................................","................................","................................","................................","................................","................................","................................","....H..H.H...H.H..H....H.H.H.H..","...HgH..g.....g..HgH....g...g...","....H..H.H...H.H..H....H.H.H.H..","................................","................................","................................","................................","................................","................................","................................","................................","....H..H.H...H.H..H....H.H.H.H..","...HgH..g.....g..HgH....g...g...","....H..H.H...H.H..H....H.H.H.H..","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"rig_l_fans2":{"w":32,"h":42,"rows":["................................","................................","................................","................................","................................","................................","...H.H.H.H....H..H.H...H.H..H...","....g...g....HgH..g.....g..HgH..","...H.H.H.H....H..H.H...H.H..H...","................................","................................","................................","................................","................................","................................","................................","................................","...H.H.H.H....H..H.H...H.H..H...","....g...g....HgH..g.....g..HgH..","...H.H.H.H....H..H.H...H.H..H...","................................","................................","................................","................................","................................","................................","................................","................................","...H.H.H.H....H..H.H...H.H..H...","....g...g....HgH..g.....g..HgH..","...H.H.H.H....H..H.H...H.H..H...","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................","................................"]},"ac_floor":{"w":16,"h":28,"rows":["GGGGGGGGGGGGGGGG","GkkkkkkkkkkkkkkG","GKKKKKKKKKKKKKKG","GKGGGGGGGGGGGGKG","GKGhhhhhhhhhhGKG","GKGggggggggggGKG","GKGhhhhhhhhhhGKG","GKGggggggggggGKG","GKGhhhhhhhhhhGKG","GKGggggggggggGKG","GKGhhhhhhhhhhGKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKQQQQQQQQQQQQKG","GKQcQSQQQQQQyQKG","GKQQQQQQQQQQQQKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GKKKKKKKKKKKKKKG","GGGGGGGGGGGGGGGG","GGGGGGGGGGGGGGGG","GGgGGGGGGGGGGgGG"]},"ups":{"w":16,"h":22,"rows":["qqqqqqqqqqqqqqqq","qGGGGGGGGGGGGGGq","qQQQQQQQQQQQQQQq","qQggggggggggggQq","qQgssssssssssgQq","qQgSSSSSsTsssgQq","qQgssssssssssgQq","qQgSSSSSSSSssgQq","qQggggggggggggQq","qQQQQQQQQQQQQQQq","qQQQQQQQQQQQQQQq","qQGGGGGGGGGGGGQq","qQQQQQQQQQQQQQQq","qQGGGGGGGGGGGGQq","qQQQQQQQQQQQQQQq","qQGGGGGGGGGGGGQq","qQQQQQQQQQQQQQQq","qQgggggQQgggggQq","qQgSgggQQgggrgQq","qQgggggQQgggggQq","qQQQQQQQQQQQQQQq","qggggggggggggggq"]},"player_down_0":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0eEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQefffffQQ0..","..0cQffffffQc0..","..0QQf0ff0fQQ0..","...0fffffffF0...","...0FFFFFFFF0...","..0uUuuuuuuUu0..",".0UUUUkvvkUUUU0.",".0UUUUkvvkUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0ffUUvvvvUUff0.",".0ffUUUUUUUUff0.","..0uuuuuuuuuu0..","...0jjjJ0Jjj0...","...0jjj00jjj0...","...0jjj00jjj0...","...0kkkk0kkkk0..","...0KKKK0KKKK0.."]},"player_down_1":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0eEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQefffffQQ0..","..0cQffffffQc0..","..0QQf0ff0fQQ0..","...0fffffffF0...","...0FFFFFFFF00..","..0uUuuuuuuUUU0.","..0uUUkvvkUUUU0.",".0UUUUkvvkUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUff0.",".0UUUUvvvvUUff0.",".0ffuuuuuuuuu0..",".0ffjjj00jjj0...","..00jjjJ0Jjj0...","...0jjj00jjj0...","...0jjj00kkkk0..","...0kkkk0kkkk0.."]},"player_down_2":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0eEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQefffffQQ0..","..0cQffffffQc0..","..0QQf0ff0fQQ0..","...0fffffffF0...","...0FFFFFFFF0...","..0uUuuuuuuUu0..",".0UUUUkvvkUUUU0.",".0UUUUkvvkUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0ffUUvvvvUUff0.",".0ffUUUUUUUUff0.","..0uuuuuuuuuu0..","...0jjjJ0Jjj0...","...0jjj00jjj0...","...0jjj00jjj0...","...0kkkk0kkkk0..","...0KKKK0KKKK0.."]},"player_down_3":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0eEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQefffffQQ0..","..0cQffffffQc0..","..0QQf0ff0fQQ0..","...0fffffffF0...","..00FFFFFFFF0...",".0UUUuuuuuuUu0..",".0UUUUkvvkUUu0..",".0UUUUkvvkUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0ffUUvvvvUUUU0.",".0ffUUvvvvUUUU0.","..0uuuuuuuuuff0.","...0jjj00jjjff0.","...0jjjJ0Jjj00..","...0jjj00jjj0...","..0kkkk00jjj0...","..0kkkk00kkkk0.."]},"player_up_0":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0eeeeeeee0...","...0eEEEEEee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeeeeeQc0..","..0QQeeeeeeQQ0..","...0eeeeeeee0...","...0uuuuuuuu0...","..0uuuuuuuuuu0..",".0UUuvvvvvvuUU0.",".0UUuuuuuuuuUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0ffUUvvvvUUff0.",".0ffUUUUUUUUff0.","..0uuuuuuuuuu0..","...0jjjJ0Jjj0...","...0jjj00jjj0...","...0jjj00jjj0...","...0kkkk0kkkk0..","...0KKKK0KKKK0.."]},"player_up_1":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0eeeeeeee0...","...0eEEEEEee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeeeeeQc0..","..0QQeeeeeeQQ0..","...0eeeeeeee0...","..00uuuuuuuu0...",".0UUuuuuuuuuu0..",".0UUuvvvvvvuu0..",".0UUuuuuuuuuUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0ffUUvvvvUUUU0.",".0ffUUvvvvUUUU0.","..0uuuuuuuuuff0.","...0jjj00jjjff0.","...0jjjJ0Jjj00..","...0jjj00jjj0...","...0jjj00kkkk0..","...0kkkk0kkkk0.."]},"player_up_2":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0eeeeeeee0...","...0eEEEEEee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeeeeeQc0..","..0QQeeeeeeQQ0..","...0eeeeeeee0...","...0uuuuuuuu0...","..0uuuuuuuuuu0..",".0UUuvvvvvvuUU0.",".0UUuuuuuuuuUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0ffUUvvvvUUff0.",".0ffUUUUUUUUff0.","..0uuuuuuuuuu0..","...0jjjJ0Jjj0...","...0jjj00jjj0...","...0jjj00jjj0...","...0kkkk0kkkk0..","...0KKKK0KKKK0.."]},"player_up_3":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0eeeeeeee0...","...0eEEEEEee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeeeeeQc0..","..0QQeeeeeeQQ0..","...0eeeeeeee0...","...0uuuuuuuu00..","..0uuuuuuuuuUU0.","..0uuvvvvvvuUU0.",".0UUuuuuuuuuUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUUU0.",".0UUUUvvvvUUff0.",".0UUUUvvvvUUff0.",".0ffuuuuuuuuu0..",".0ffjjj00jjj0...","..00jjjJ0Jjj0...","...0jjj00jjj0...","..0kkkk00jjj0...","..0kkkk00kkkk0.."]},"player_left_0":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0EEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeffffQc0..","..0QQeeff0fQQ0..","...0fffffffF0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUfffUUUu0..","..0uuufffuuuu0..","...00jjJjj000...","....0jjjjj0.....","....0jjjjj0.....","...0kkkkkk0.....","...0KKKKKK0....."]},"player_right_0":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0eeEEEEEE0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQffffeeQc0..","..0QQf0ffeeQQ0..","...0Ffffffff0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUUfffUUu0..","..0uuuufffuuu0..","...000jjJjj00...",".....0jjjjj0....",".....0jjjjj0....",".....0kkkkkk0...",".....0KKKKKK0..."]},"player_left_1":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0EEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeffffQc0..","..0QQeeff0fQQ0..","...0fffffffF0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUvvuUUUu0..","..0uUUvvuUUUu0..","..0uUUvvuUUUu0..","..0uUUvvuUUUu0..","..0uUUvvuUUUu0..","..0uUUvvuUUUu0..","..0uuuuufffuu0..","...0jjj0fff00...","...0jjjJjjj0....","...0jjj0jjj0....","..00jjj0kkkk0...",".0kkkkk0kkkk0..."]},"player_right_1":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0eeEEEEEE0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQffffeeQc0..","..0QQf0ffeeQQ0..","...0Ffffffff0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUUuvvUUu0..","..0uUUUuvvUUu0..","..0uUUUuvvUUu0..","..0uUUUuvvUUu0..","..0uUUUuvvUUu0..","..0uUUUuvvUUu0..","..0uufffuuuuu0..","...00fff0jjj0...","....0jjjJjjj0...","....0jjj0jjj0...","...0kkkk0jjj00..","...0kkkk0kkkkk0."]},"player_left_2":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0EEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeffffQc0..","..0QQeeff0fQQ0..","...0fffffffF0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUuUUvUUu0..","..0uUUfffUUUu0..","..0uuufffuuuu0..","...00jjJjj000...","....0jjjjj0.....","....0jjjjj0.....","...0kkkkkk0.....","...0KKKKKK0....."]},"player_right_2":{"w":16,"h":24,"rows":["...0qqqqqqqq0...","...0eeEEEEEE0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQffffeeQc0..","..0QQf0ffeeQQ0..","...0Ffffffff0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUvUUuUUu0..","..0uUUUfffUUu0..","..0uuuufffuuu0..","...000jjJjj00...",".....0jjjjj0....",".....0jjjjj0....",".....0kkkkkk0...",".....0KKKKKK0..."]},"player_left_3":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0EEEEEEee0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQeeffffQc0..","..0QQeeff0fQQ0..","...0fffffffF0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUuUUvvUUu0..","..0uUuUUvvUUu0..","..0uUuUUvvUUu0..","..0uUuUUvvUUu0..","..0uUuUUvvUUu0..","..0uUuUUvvUUu0..","..0uufffuuuuu0..","...00fffjjj00...","....0jjJjjj0....","....0jjjjjj0....","...0kkkkjjj00...","...0kkkkkkkkk0.."]},"player_right_3":{"w":16,"h":24,"rows":["....00000000....","...0qqqqqqqq0...","...0eeEEEEEE0...","...0eeeeeeee0...","...0eeeeeeee0...","..0QQeeeeeeQQ0..","..0cQffffeeQc0..","..0QQf0ffeeQQ0..","...0Ffffffff0...","...0FFFFFFFF0...","..0uUUUUUUUUu0..","..0uUUvvvvUUu0..","..0uUUvvUUuUu0..","..0uUUvvUUuUu0..","..0uUUvvUUuUu0..","..0uUUvvUUuUu0..","..0uUUvvUUuUu0..","..0uUUvvUUuUu0..","..0uuuuufffuu0..","...00jjjfff00...","....0jjjJjj0....","....0jjjjjj0....","...00jjjkkkk0...","..0kkkkkkkkk0..."]},"sofa":{"w":32,"h":26,"rows":["................................","................................","................................","00000000000000000000000000000000","qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq","qvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvq","qUUUUUUUUUUUUUUUUUUURRRRRRRRUUUq","qUUUUUUUUUUUUUUUUUUUttttttttUUUq","vvvUUUUUUUUUUUUUUUUUttttttttUvvv","UUUUUUUUUUUUUUUUUUUUttttttttUUUU","UUUvvvvvvvvvvvvuuvvvttttttttvUUU","UUUUUUUUUUUUUUUuuUUUttttttttUUUU","UUUUUUUUUUUUUUUuuUUUUUUUUUUUUUUU","UUUUUUUUUUUUUUUuuUUUUUUUUUUUUUUU","UUUUUUUUUUUUUUUuuUUUUUUUUUUUUUUU","UUUUUUUUUUUUUUUuuUUUUUUUUUUUUUUU","UUUUUUUUUUUUUUUuuUUUUUUUUUUUUUUU","UUUUUUUUUUUUUUUuuUUUUUUUUUUUUUUU","UUUuuuuuuuuuuuuuuuuuuuuuuuuuuUUU","UUUqqqqqqqqqqqqqqqqqqqqqqqqqqUUU","00www0000000000000000000000www00",".0www0....................0www0.",".0www0....................0www0.",".0www0....................0www0.","..000......................000..","................................"]},"lamp":{"w":16,"h":34,"rows":["..0ZZZZZZZZZZ0..","..0XiiiiiiiiX0..","..0XiiiiiiiiX0..","..0XiiiiiiiiX0..","..0XiiiiiiiiX0..","..0XiiiiiiiiX0..","..0XiiiiiiiiX0..","..0XiiiiiiiiX0..","..0wwwwwwwwww0..","...0000Gh0000...","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","......0Gh0......","....000Gh000....","...0hhhhhhhh0...","...0GGGGGGGG0...","...0GGGGGGGG0...","....00000000...."]},"trash":{"w":16,"h":18,"rows":[".00000hhhh00000.","0KKKKKKKKKKKKKK0","0HHHHHHHHHHHHHH0","0HHHHHHHHHHHHHH0",".0ghhhhhhhhhhg0.",".0gGGGGGGGGGGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGgGGgGGgGg0.",".0gGGGGGGGGGGg0.",".0gggggggggggg0."]}}};
+})(window.HG = window.HG || {});
+
+/* ---- src/config.js ---- */
+/* Баланс и справочники. Все числа собраны здесь, чтобы крутить баланс в одном месте. */
+(function (HG) {
+  'use strict';
+
+  HG.CONFIG = {
+    VERSION: '0.1.0',
+    SAVE_KEY: 'basement_ops_save_v1',
+
+    TILE: 16,
+    VIEW_W: 400,
+    VIEW_H: 225,
+    ZOOMS: [2, 3, 4, 5],
+    ZOOM_DEFAULT: 3,
+
+    // 1 реальная секунда = MINUTES_PER_SECOND игровых минут (на скорости x1)
+    MINUTES_PER_SECOND: 5,
+    SPEEDS: [1, 2, 4],
+    DAY_START: 7 * 60,          // подъём после сна
+    DAY_END: 26 * 60,           // 02:00 — обморок
+
+    PLAYER_SPEED: 62,           // пикселей в секунду
+    RUN_MULT: 1.7,
+
+    START_MONEY: 900,
+    PRICE_KWH: 0.22,            // $ за кВт·ч
+    BASE_POWER_KW: 4.0,         // ввод в дом
+    BASE_COOLING: 1.6,          // кВт рассеиваемого тепла бесплатно
+    HEAT_PER_KW: 1.0,
+
+    RENT_PER_U_HOUR: 0.34,     // $ за 1U стойки в час при 100% загрузке
+    RENT_DEMAND_BASE: 14,       // юнитов спроса на старте
+    RENT_DEMAND_PER_REP: 2.2,
+
+    COIN_START: 412,            // цена монеты, $
+    COIN_VOL: 0.012,            // волатильность за игровой час
+    HASH_COIN_PER_TH_HOUR: 0.00008,
+
+    REP_PER_JOB: 1,
+    MAX_JOBS: 5,
+    JOB_REFRESH_HOURS: 6,
+    HISTORY_LEN: 14,
+
+    SHOP: [
+      { id: 'rack_s', cat: 'Серверы', name: 'Стойка 12U «Стартап»', price: 620,
+        desc: 'Б/у стойка из закрывшегося дата-центра Огайо. Гудит, но живёт.',
+        spec: { kind: 'rack', u: 12, kw: 0.65, th: 0 }, w: 1, h: 2, sprite: 'rack' },
+      { id: 'rack_m', cat: 'Серверы', name: 'Стойка 24U «Коло»', price: 1450,
+        desc: 'Половина стойки под аренду. Клиенты любят аптайм и кондиционер.',
+        spec: { kind: 'rack', u: 24, kw: 1.25, th: 0 }, w: 1, h: 2, sprite: 'rack_m' },
+      { id: 'rack_l', cat: 'Серверы', name: 'Стойка 42U «Энтерпрайз»', price: 3200,
+        desc: 'Полная стойка. Щиток такое не любит — сначала прокачай ввод.',
+        spec: { kind: 'rack', u: 42, kw: 2.3, th: 0 }, w: 1, h: 2, sprite: 'rack_l' },
+      { id: 'rig_s', cat: 'Майнинг', name: 'Ферма «Гараж» 4×GPU', price: 780,
+        desc: 'Четыре карты на алюминиевом профиле. Греет как обогреватель.',
+        spec: { kind: 'rig', u: 0, kw: 0.9, th: 190 }, w: 2, h: 1, sprite: 'rig' },
+      { id: 'rig_m', cat: 'Майнинг', name: 'Ферма «Подвал» 8×GPU', price: 1980,
+        desc: 'Восемь карт, два блока питания. Соседи слышат.',
+        spec: { kind: 'rig', u: 0, kw: 1.9, th: 400 }, w: 2, h: 1, sprite: 'rig_m' },
+      { id: 'rig_l', cat: 'Майнинг', name: 'Ферма «Ангар» 12×GPU', price: 4100,
+        desc: 'Двенадцать карт. Без охлаждения превращается в печку.',
+        spec: { kind: 'rig', u: 0, kw: 3.1, th: 700 }, w: 2, h: 1, sprite: 'rig_l' },
+      { id: 'cooler', cat: 'Инфраструктура', name: 'Напольный кондиционер', price: 640,
+        desc: '+2.2 кВт теплоотвода. Ставится на пол, шумит.',
+        spec: { kind: 'cooler', u: 0, kw: 0.5, th: 0, cool: 2.2 }, w: 1, h: 1, sprite: 'ac_floor' },
+      { id: 'ups', cat: 'Инфраструктура', name: 'ИБП «Щит» 3 кВт·ч', price: 520,
+        desc: 'Держит нагрузку при просадках. +8% к аптайму аренды.',
+        spec: { kind: 'ups', u: 0, kw: 0.08, th: 0, uptime: 0.08 }, w: 1, h: 1, sprite: 'ups' }
+    ],
+
+    UPGRADES: [
+      { id: 'power', name: 'Ввод электричества', unit: 'кВт', base: 4, step: 2.5,
+        cost: 420, costMult: 1.65, max: 8,
+        desc: 'Электрик тянет новую линию от столба. Дорого, но щиток перестанет выбивать.' },
+      { id: 'cooling', name: 'Вытяжка и вентканалы', unit: 'кВт тепла', base: 1.6, step: 1.4,
+        cost: 300, costMult: 1.6, max: 8,
+        desc: 'Приток с улицы и вытяжка в окно. Меньше перегрева — стабильнее аптайм.' },
+      { id: 'net', name: 'Канал связи', unit: 'Гбит/с', base: 0.1, step: 0.4,
+        cost: 350, costMult: 1.7, max: 6,
+        desc: 'Оптика вместо ADSL. Клиенты платят больше, задания приходят чаще.' },
+      { id: 'tools', name: 'Скилл и тулзы', unit: 'ур.', base: 1, step: 1,
+        cost: 500, costMult: 1.8, max: 5,
+        desc: 'Новый фреймворк, свой скрипт-обвязка. Сложные взломы идут быстрее.' }
+    ],
+
+    JOB_TEMPLATES: [
+      { t: 'Подобрать пароль к Wi-Fi кофейни «Bean There»', d: 1, pay: [120, 190] },
+      { t: 'Снять блокировку с роутера школьной библиотеки', d: 1, pay: [140, 210] },
+      { t: 'Достать забытый пароль от почты мэрии', d: 2, pay: [230, 340] },
+      { t: 'Обойти PIN на телефоне утерянного Android', d: 2, pay: [260, 380] },
+      { t: 'Вытащить логи с камеры автостоянки на Мэйн-стрит', d: 2, pay: [280, 400] },
+      { t: 'Пробросить порт на сервере местного мотеля', d: 3, pay: [400, 560] },
+      { t: 'Снять пароль с бухгалтерской базы автомастерской', d: 3, pay: [430, 620] },
+      { t: 'Достать архив с закрытого FTP радиостанции WMTK', d: 3, pay: [460, 660] },
+      { t: 'Раскрыть контейнер на ноутбуке бывшего начальника', d: 4, pay: [700, 950] },
+      { t: 'Пробить периметр офиса «Halcyon Data» (тест на проникновение)', d: 4, pay: [780, 1050] },
+      { t: 'Вытащить бэкап из NAS клиники Сент-Мэри', d: 5, pay: [1100, 1500] },
+      { t: 'Обойти 2FA на панели подрядчика округа', d: 5, pay: [1250, 1700] }
+    ],
+
+    TOWN_LINES: [
+      'Милл-Крик, Огайо. 2 148 человек, одна кофейня и два светофора.',
+      'За окном пикап соседа. Он снова косит газон в семь утра.',
+      'Радиостанция WMTK крутит кантри. Как всегда.',
+      'Школьный автобус увёз детей. Городок спит до обеда.',
+      'Вдалеке водонапорная башня с облупившейся надписью MILL CREEK.',
+      'Пиццерия на Мэйн-стрит закрылась в прошлом году. Окно всё ещё заклеено.'
+    ],
+
+    SLEEP_LINES: [
+      'Ты спал под гул вентиляторов.',
+      'Во сне ты снова был в опенспейсе. Проснулся в холодном поту.',
+      'Стойки шуршали всю ночь. Хорошая колыбельная.',
+      'Кот соседа приходил под окно. Опять.'
+    ]
+  };
+})(window.HG = window.HG || {});
+
+/* ---- src/sprites.js ---- */
+/* Запекание символьного арта в canvas-спрайты. Никаких внешних картинок. */
+(function (HG) {
+  'use strict';
+
+  var cache = {}, rotCache = {}, nightCache = {};
+
+  function bake(def, palette) {
+    var c = document.createElement('canvas');
+    c.width = def.w; c.height = def.h;
+    var ctx = c.getContext('2d');
+    for (var y = 0; y < def.h; y++) {
+      var row = def.rows[y];
+      var x = 0;
+      while (x < def.w) {
+        var ch = row[x];
+        var col = palette[ch];
+        var run = 1;
+        while (x + run < def.w && row[x + run] === ch) run++;
+        if (col) { ctx.fillStyle = col; ctx.fillRect(x, y, run, 1); }
+        x += run;
+      }
+    }
+    return c;
+  }
+
+  function rotate90(src) {
+    var c = document.createElement('canvas');
+    c.width = src.height; c.height = src.width;
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(c.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(src, 0, 0);
+    return c;
+  }
+
+  HG.Sprites = {
+    init: function () {
+      var art = HG.ART;
+      for (var name in art.sprites) cache[name] = bake(art.sprites[name], art.palette);
+      nightCache.window = bake(art.sprites.window, art.paletteNight);
+      return this;
+    },
+    get: function (name) { return cache[name] || cache.box; },
+    has: function (name) { return !!cache[name]; },
+    night: function (name) { return nightCache[name] || this.get(name); },
+    rot: function (name) {
+      if (!rotCache[name]) rotCache[name] = rotate90(this.get(name));
+      return rotCache[name];
+    },
+    size: function (name) { var d = HG.ART.sprites[name]; return d ? { w: d.w, h: d.h } : { w: 16, h: 16 }; }
+  };
+})(window.HG = window.HG || {});
+
+/* ---- src/jobs.js ---- */
+/* Доска заказов: генерация простых контрактов на взлом и параметры мини-игры. */
+(function (HG) {
+  'use strict';
+  var C = HG.CONFIG;
+
+  var CLIENTS = [
+    'Bean There Coffee', 'Мотель «Sunset 6»', 'Радиостанция WMTK 98.1',
+    'Автомастерская Дэйва', 'Клиника Сент-Мэри', 'Мэрия Милл-Крик',
+    'Пиццерия «Luigi’s»', 'Школа округа Уэйн', 'Ломбард на 3-й улице',
+    'Halcyon Data (аутсорс)', 'Ферма Хендерсонов', 'Бар «Rusty Nail»'
+  ];
+
+  function rint(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  function makeJob(s) {
+    var tools = HG.State.level(s, 'tools');
+    var maxDiff = Math.min(5, 1 + tools + Math.floor(s.rep / 5));
+    // смещение к простым заданиям
+    var roll = Math.random();
+    var diff = Math.max(1, Math.min(maxDiff, Math.ceil(Math.pow(roll, 1.6) * maxDiff)));
+    var pool = C.JOB_TEMPLATES.filter(function (t) { return t.d === diff; });
+    if (!pool.length) pool = C.JOB_TEMPLATES.filter(function (t) { return t.d <= diff; });
+    var tpl = pick(pool);
+    var pay = Math.round(rint(tpl.pay[0], tpl.pay[1]) * (1 + s.rep * 0.02) / 5) * 5;
+    var lifeH = 12 + diff * 6 + rint(0, 10);
+    return {
+      id: s.jobSeq++,
+      title: tpl.t,
+      diff: diff,
+      pay: pay,
+      client: pick(CLIENTS),
+      ip: '10.' + rint(0, 40) + '.' + rint(0, 255) + '.' + rint(2, 254),
+      port: pick([22, 80, 443, 3389, 8080, 21, 445]),
+      created: s.t,
+      expires: s.t + lifeH * 60,
+      hash: Array.from({ length: 8 }, function () { return '0123456789abcdef'[rint(0, 15)]; }).join('')
+    };
+  }
+
+  function generate(s, n) {
+    for (var i = 0; i < n; i++) {
+      if (s.jobs.length >= C.MAX_JOBS) break;
+      s.jobs.push(makeJob(s));
+    }
+  }
+
+  function tick(s, ev) {
+    for (var i = s.jobs.length - 1; i >= 0; i--) {
+      if (s.t > s.jobs[i].expires) {
+        var j = s.jobs.splice(i, 1)[0];
+        if (ev) ev.push({ type: 'toast', kind: 'warn', text: 'Заказ истёк: ' + j.title });
+      }
+    }
+    if (s.t >= s.nextJobRefresh) {
+      var net = HG.State.level(s, 'net');
+      s.nextJobRefresh = s.t + (C.JOB_REFRESH_HOURS * 60) / (1 + net * 0.18);
+      var before = s.jobs.length;
+      generate(s, s.jobs.length < 2 ? 2 : 1);
+      if (ev && s.jobs.length > before) ev.push({ type: 'toast', kind: 'info', text: 'Новый заказ на доске' });
+    }
+  }
+
+  function byId(s, id) {
+    for (var i = 0; i < s.jobs.length; i++) if (s.jobs[i].id === id) return s.jobs[i];
+    return null;
+  }
+
+  function remove(s, id) {
+    for (var i = 0; i < s.jobs.length; i++) if (s.jobs[i].id === id) { s.jobs.splice(i, 1); return true; }
+    return false;
+  }
+
+  // Параметры мини-игры «брутфорс»: попасть курсором в зелёную зону N раз.
+  function params(s, job) {
+    var tools = HG.State.level(s, 'tools');
+    return {
+      hits: 2 + job.diff,
+      lives: 3,
+      speed: Math.max(0.35, 0.52 + job.diff * 0.15 - tools * 0.045),
+      zone: HG.State.clamp(0.215 - job.diff * 0.022 + tools * 0.017, 0.055, 0.32),
+      speedUp: 1.1,
+      zoneDown: 0.93
+    };
+  }
+
+  function complete(s, job, success, ev) {
+    remove(s, job.id);
+    if (success) {
+      s.money += job.pay;
+      s.rep += C.REP_PER_JOB;
+      s.stats.earned += job.pay;
+      s.stats.jobsDone++;
+      s.today.jobs += job.pay;
+      HG.State.pushLog(s, 'Заказ выполнен: ' + job.title + ' (+$' + job.pay + ')', 'ok');
+      if (ev) ev.push({ type: 'toast', kind: 'good', text: '+$' + job.pay + '  ·  репутация +1' });
+      generate(s, 1);
+    } else {
+      s.stats.jobsFailed++;
+      HG.State.pushLog(s, 'Провал: ' + job.title, 'bad');
+      if (ev) ev.push({ type: 'toast', kind: 'bad', text: 'Заказ провален. Клиент ушёл.' });
+    }
+  }
+
+  HG.Jobs = { generate: generate, tick: tick, byId: byId, remove: remove, params: params, complete: complete, makeJob: makeJob };
+})(window.HG = window.HG || {});
+
+/* ---- src/state.js ---- */
+/* Состояние игры и вся экономика. Модуль не трогает DOM — его можно тестировать в node. */
+(function (HG) {
+  'use strict';
+  var C = HG.CONFIG;
+
+  function itemById(id) {
+    for (var i = 0; i < C.SHOP.length; i++) if (C.SHOP[i].id === id) return C.SHOP[i];
+    return null;
+  }
+  function upById(id) {
+    for (var i = 0; i < C.UPGRADES.length; i++) if (C.UPGRADES[i].id === id) return C.UPGRADES[i];
+    return null;
+  }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function absDay(t) { return Math.floor(t / 1440) + 1; }
+  function clock(t) { return t % 1440; }
+
+  function create() {
+    var s = {
+      v: 1,
+      money: C.START_MONEY,
+      coins: 0,
+      rep: 0,
+      t: C.DAY_START,
+      price: C.COIN_START,
+      priceHist: [C.COIN_START],
+      priceTrend: 0,
+      temp: 21,
+      upgrades: { power: 0, cooling: 0, net: 0, tools: 0 },
+      devices: [],
+      inventory: [],
+      jobs: [],
+      jobSeq: 1,
+      devSeq: 1,
+      invSeq: 1,
+      nextJobRefresh: C.DAY_START + 60,
+      breaker: { tripped: false, trips: 0 },
+      energyUntil: 0,
+      stats: { earned: 0, spent: 0, jobsDone: 0, jobsFailed: 0, mined: 0, kwh: 0, rentTotal: 0 },
+      today: { rent: 0, mine: 0, power: 0, jobs: 0 },
+      seenIntro: false
+    };
+    // Стартовая стойка — досталась от прежнего работодателя.
+    s.devices.push({ id: s.devSeq++, itemId: 'rack_s', x: 14, y: 6, rot: 0, mode: 'rent' });
+    HG.Jobs.generate(s, 3);
+    return s;
+  }
+
+  function level(s, id) { return s.upgrades[id] || 0; }
+  function upValue(s, id) { var u = upById(id); return u.base + u.step * level(s, id); }
+  function upCost(s, id) { var u = upById(id); return Math.round(u.cost * Math.pow(u.costMult, level(s, id))); }
+
+  function derive(s) {
+    var cap = upValue(s, 'power');
+    var cool = upValue(s, 'cooling');
+    var house = 0.22;
+    var drawAll = house, drawOn = house;
+    var rackU = 0, activeU = 0, th = 0, activeTh = 0, uptimeBonus = 0;
+    var online = 0, total = s.devices.length;
+    var powered = !s.breaker.tripped;
+
+    for (var i = 0; i < s.devices.length; i++) {
+      var d = s.devices[i], it = itemById(d.itemId);
+      if (!it) continue;
+      var sp = it.spec;
+      drawAll += sp.kw;
+      var isOn = powered && d.mode !== 'off';
+      if (isOn) {
+        online++;
+        drawOn += sp.kw;
+        if (sp.cool) cool += sp.cool;
+        if (sp.uptime) uptimeBonus += sp.uptime;
+        if (sp.kind === 'rack' && d.mode === 'rent') { rackU += sp.u; activeU += sp.u; }
+        if (sp.kind === 'rig' && d.mode === 'mine') { th += sp.th; activeTh += sp.th; }
+      }
+      if (sp.kind === 'rack') rackU += 0;
+    }
+
+    var overload = drawOn > cap + 0.001;
+    var heat = drawOn;
+    var temp = s.temp;
+    var throttle = temp <= 32 ? 1 : clamp(1 - (temp - 32) * 0.035, 0.45, 1);
+
+    var demand = (C.RENT_DEMAND_BASE + s.rep * C.RENT_DEMAND_PER_REP + level(s, 'net') * 9);
+    var hour = clock(s.t) / 60;
+    demand *= 0.88 + 0.12 * Math.sin((hour - 4) / 24 * Math.PI * 2) + 0.06;
+    var occ = activeU > 0 ? clamp(demand / activeU, 0, 1) : 0;
+    var priceMult = 1 + level(s, 'net') * 0.12;
+    var uptime = clamp(0.9 + uptimeBonus + level(s, 'net') * 0.012, 0, 0.999);
+
+    var rentPerHour = activeU * occ * C.RENT_PER_U_HOUR * priceMult * uptime * throttle;
+    var coinsPerHour = activeTh * C.HASH_COIN_PER_TH_HOUR * throttle;
+    var mineUsdPerHour = coinsPerHour * s.price;
+    var powerPerHour = drawOn * C.PRICE_KWH;
+    var netPerHour = rentPerHour + mineUsdPerHour - powerPerHour;
+
+    return {
+      cap: cap, cool: cool, heat: heat, temp: temp, throttle: throttle,
+      drawAll: drawAll, drawOn: drawOn, loadPct: drawOn / cap, overload: overload,
+      rackU: activeU, demand: demand, occ: occ, uptime: uptime, priceMult: priceMult,
+      th: activeTh, rentPerHour: rentPerHour, coinsPerHour: coinsPerHour,
+      mineUsdPerHour: mineUsdPerHour, powerPerHour: powerPerHour,
+      netPerHour: netPerHour, netPerDay: netPerHour * 24,
+      online: online, total: total, powered: powered
+    };
+  }
+
+  function pushLog(s, text, kind) {
+    if (!s.log) s.log = [];
+    s.log.unshift({ t: s.t, text: text, kind: kind || 'info' });
+    if (s.log.length > 60) s.log.pop();
+  }
+
+  // Основной шаг симуляции. dtH — игровые часы. ev — массив событий для UI.
+  function tick(s, dtH, ev) {
+    if (dtH <= 0) return;
+    var m = derive(s);
+
+    // Перегрузка выбивает щиток
+    if (!s.breaker.tripped && m.drawOn > m.cap + 0.001) {
+      s.breaker.tripped = true;
+      s.breaker.trips++;
+      pushLog(s, 'Щиток выбило: нагрузка ' + m.drawOn.toFixed(2) + ' кВт при вводе ' + m.cap.toFixed(1) + ' кВт', 'bad');
+      if (ev) ev.push({ type: 'trip' });
+      m = derive(s);
+    }
+
+    // Температура стремится к равновесию
+    var target = 21 + Math.min(37, Math.max(0, m.heat - m.cool) * 8.5);
+    s.temp += (target - s.temp) * clamp(dtH / 0.5, 0, 1);
+
+    // Цена монеты: тренд + шум + возврат к базовому циклу (без бесконечной инфляции)
+    var base = C.COIN_START * (1 + 0.22 * Math.sin(s.t / (60 * 24 * 2.5)));
+    s.priceTrend += (Math.random() - 0.5) * 0.006 * dtH;
+    s.priceTrend = clamp(s.priceTrend, -0.03, 0.03);
+    var revert = (Math.log(base) - Math.log(s.price)) * 0.05;
+    var drift = s.priceTrend + revert + (Math.random() - 0.5) * C.COIN_VOL * 2;
+    s.price = clamp(s.price * (1 + drift * dtH), 60, 3000);
+
+    var rent = m.rentPerHour * dtH;
+    var mined = m.coinsPerHour * dtH;
+    var power = m.powerPerHour * dtH;
+    s.money += rent - power;
+    s.coins += mined;
+    s.today.rent += rent;
+    s.today.mine += mined * s.price;
+    s.today.power += power;
+    s.stats.earned += rent;
+    s.stats.rentTotal += rent;
+    s.stats.mined += mined;
+    s.stats.spent += power;
+    s.stats.kwh += m.drawOn * dtH;
+
+    var prevHour = Math.floor(s.t / 60);
+    s.t += dtH * 60;
+    var nowHour = Math.floor(s.t / 60);
+    if (nowHour !== prevHour) {
+      s.priceHist.push(s.price);
+      if (s.priceHist.length > C.HISTORY_LEN) s.priceHist.shift();
+    }
+
+    HG.Jobs.tick(s, ev);
+
+    // Отбой в 02:00
+    var cl = clock(s.t);
+    if (cl >= 120 && cl < C.DAY_START) {
+      if (ev) ev.push({ type: 'collapse' });
+    }
+  }
+
+  function buy(s, itemId) {
+    var it = itemById(itemId);
+    if (!it) return { ok: false, why: 'Нет такого товара' };
+    if (s.money < it.price) return { ok: false, why: 'Не хватает $' + Math.ceil(it.price - s.money) };
+    s.money -= it.price;
+    s.stats.spent += it.price;
+    s.inventory.push({ uid: s.invSeq++, itemId: itemId, mode: it.spec.kind === 'rig' ? 'mine' : (it.spec.kind === 'rack' ? 'rent' : 'on') });
+    pushLog(s, 'Куплено: ' + it.name + ' за $' + it.price, 'buy');
+    return { ok: true, item: it };
+  }
+
+  function place(s, uid, x, y, rot) {
+    var idx = -1;
+    for (var i = 0; i < s.inventory.length; i++) if (s.inventory[i].uid === uid) idx = i;
+    if (idx < 0) return { ok: false, why: 'Нет на складе' };
+    var inv = s.inventory[idx];
+    var grid = HG.World.buildCollision(s.devices);
+    var it = itemById(inv.itemId);
+    var w = rot ? it.h : it.w, h = rot ? it.w : it.h;
+    var chk = HG.World.canPlace(grid, s.devices, x, y, w, h, null);
+    if (!chk.ok) return chk;
+    s.inventory.splice(idx, 1);
+    var d = { id: s.devSeq++, itemId: inv.itemId, x: x, y: y, rot: rot ? 1 : 0, mode: inv.mode };
+    s.devices.push(d);
+    pushLog(s, 'Установлено: ' + it.name, 'ok');
+    return { ok: true, device: d };
+  }
+
+  function unplace(s, devId) {
+    for (var i = 0; i < s.devices.length; i++) {
+      if (s.devices[i].id === devId) {
+        var d = s.devices.splice(i, 1)[0];
+        s.inventory.push({ uid: s.invSeq++, itemId: d.itemId, mode: d.mode });
+        return { ok: true };
+      }
+    }
+    return { ok: false };
+  }
+
+  function sellDevice(s, devId) {
+    for (var i = 0; i < s.devices.length; i++) {
+      if (s.devices[i].id === devId) {
+        var d = s.devices[i], it = itemById(d.itemId);
+        var val = Math.round(it.price * 0.6);
+        s.devices.splice(i, 1);
+        s.money += val;
+        s.stats.earned += val;
+        pushLog(s, 'Продано: ' + it.name + ' за $' + val, 'buy');
+        return { ok: true, value: val };
+      }
+    }
+    return { ok: false };
+  }
+
+  function sellInventory(s, uid) {
+    for (var i = 0; i < s.inventory.length; i++) {
+      if (s.inventory[i].uid === uid) {
+        var it = itemById(s.inventory[i].itemId);
+        var val = Math.round(it.price * 0.8);
+        s.inventory.splice(i, 1);
+        s.money += val;
+        pushLog(s, 'Возврат в магазин: ' + it.name + ' (+$' + val + ')', 'buy');
+        return { ok: true, value: val };
+      }
+    }
+    return { ok: false };
+  }
+
+  function setMode(s, devId, mode) {
+    for (var i = 0; i < s.devices.length; i++) if (s.devices[i].id === devId) { s.devices[i].mode = mode; return true; }
+    return false;
+  }
+
+  function sellCoins(s) {
+    if (s.coins <= 0.0000001) return { ok: false, why: 'Кошелёк пуст' };
+    var usd = s.coins * s.price;
+    s.money += usd;
+    s.stats.earned += usd;
+    pushLog(s, 'Продано ' + s.coins.toFixed(5) + ' MC за $' + usd.toFixed(2), 'buy');
+    s.coins = 0;
+    return { ok: true, usd: usd };
+  }
+
+  function buyUpgrade(s, id) {
+    var u = upById(id);
+    if (!u) return { ok: false, why: 'Нет апгрейда' };
+    if (level(s, id) >= u.max) return { ok: false, why: 'Максимальный уровень' };
+    var cost = upCost(s, id);
+    if (s.money < cost) return { ok: false, why: 'Не хватает $' + Math.ceil(cost - s.money) };
+    s.money -= cost;
+    s.stats.spent += cost;
+    s.upgrades[id] = level(s, id) + 1;
+    pushLog(s, u.name + ' → ур. ' + s.upgrades[id], 'ok');
+    return { ok: true, level: s.upgrades[id] };
+  }
+
+  function resetBreaker(s) {
+    if (!s.breaker.tripped) return { ok: false, why: 'Щиток в порядке' };
+    // оценка нагрузки со всеми включёнными устройствами
+    var save = s.breaker.tripped;
+    s.breaker.tripped = false;
+    var full = derive(s);
+    if (full.drawOn > full.cap + 0.001) {
+      s.breaker.tripped = save;
+      return { ok: false, why: 'Нагрузка ' + full.drawOn.toFixed(2) + ' кВт > ввода ' + full.cap.toFixed(1) + ' кВт. Выключи часть железа или прокачай ввод.' };
+    }
+    pushLog(s, 'Щиток взведён', 'ok');
+    return { ok: true };
+  }
+
+  function sleep(s, ev) {
+    var target = (Math.floor(s.t / 1440) + 1) * 1440 + C.DAY_START;
+    var hours = (target - s.t) / 60;
+    var report = { rent: 0, mine: 0, power: 0, jobs: 0, coins: 0, hours: hours, from: s.t, to: target };
+    var steps = Math.max(1, Math.ceil(hours / 0.25));
+    for (var i = 0; i < steps; i++) tick(s, hours / steps, null);
+    report.rent = s.today.rent;
+    report.mine = s.today.mine;
+    report.power = s.today.power;
+    report.jobs = s.today.jobs;
+    report.coins = s.coins;
+    report.temp = s.temp;
+    s.today = { rent: 0, mine: 0, power: 0, jobs: 0 };
+    s.energyUntil = 0;
+    pushLog(s, 'День ' + absDay(s.t) + '. Подъём в 07:00.', 'info');
+    return report;
+  }
+
+  function serialize(s) { return JSON.stringify(s); }
+  function deserialize(str) {
+    try {
+      var s = JSON.parse(str);
+      if (!s || s.v !== 1 || !Array.isArray(s.devices)) return null;
+      if (!s.log) s.log = [];
+      if (!s.today) s.today = { rent: 0, mine: 0, power: 0, jobs: 0 };
+      return s;
+    } catch (e) { return null; }
+  }
+
+  HG.State = {
+    create: create, tick: tick, derive: derive, itemById: itemById, upById: upById,
+    level: level, upValue: upValue, upCost: upCost,
+    buy: buy, place: place, unplace: unplace, sellDevice: sellDevice, sellInventory: sellInventory,
+    setMode: setMode, sellCoins: sellCoins, buyUpgrade: buyUpgrade, resetBreaker: resetBreaker,
+    sleep: sleep, serialize: serialize, deserialize: deserialize, pushLog: pushLog,
+    absDay: absDay, clock: clock, clamp: clamp
+  };
+})(window.HG = window.HG || {});
+
+/* ---- src/world.js ---- */
+/* Комната: тайлы, статичная мебель, коллизии, поиск точек взаимодействия. */
+(function (HG) {
+  'use strict';
+  var T = 16;
+
+  var W = 28, H = 20;              // размер комнаты в тайлах
+  var FLOOR = { x0: 1, y0: 2, x1: 26, y1: 18 };
+
+  // Статичные объекты. wall:true — рисуется на стене поверх обоев, вне y-сортировки.
+  var STATICS = [
+    { id: 'whiteboard', sprite: 'whiteboard', x: 2, y: 1, w: 2, h: 1, wall: true, action: 'board', name: 'Доска с планами' },
+    { id: 'window1', sprite: 'window', x: 5, y: 0, w: 2, h: 2, wall: true, action: 'window', name: 'Окно на Мэйн-стрит' },
+    { id: 'router', sprite: 'router', x: 8, y: 1, w: 1, h: 1, wall: true, action: 'router', name: 'Роутер провайдера' },
+    { id: 'breaker', sprite: 'breaker', x: 9, y: 1, w: 1, h: 1, wall: true, action: 'power', name: 'Электрощиток' },
+    { id: 'poster1', sprite: 'poster', x: 10, y: 1, w: 1, h: 1, wall: true, action: 'poster', name: 'Постер' },
+    { id: 'door', sprite: 'door', x: 12, y: 0, w: 2, h: 2, wall: true, action: 'door', name: 'Дверь в городок' },
+    { id: 'poster2', sprite: 'poster2', x: 15, y: 1, w: 1, h: 1, wall: true, action: 'poster', name: 'Постер группы' },
+    { id: 'window2', sprite: 'window', x: 19, y: 0, w: 2, h: 2, wall: true, action: 'window', name: 'Окно во двор' },
+    { id: 'ac', sprite: 'ac', x: 22, y: 1, w: 2, h: 1, wall: true, action: 'cooling', name: 'Сплит-система' },
+
+    { id: 'desk', sprite: 'desk', x: 2, y: 3, w: 3, h: 1, solid: true, action: 'terminal', name: 'Рабочий стол' },
+    { id: 'chair', sprite: 'chair', x: 3, y: 4, w: 1, h: 1, solid: false, action: 'terminal', name: 'Рабочее место' },
+    { id: 'bed', sprite: 'bed', x: 23, y: 3, w: 2, h: 3, solid: true, action: 'sleep', name: 'Кровать' },
+    { id: 'fridge', sprite: 'fridge', x: 26, y: 3, w: 1, h: 2, solid: true, action: 'fridge', name: 'Холодильник' },
+    { id: 'shelf', sprite: 'shelf', x: 26, y: 7, w: 1, h: 3, solid: true, action: 'storage', name: 'Стеллаж-склад' },
+    { id: 'workbench', sprite: 'workbench', x: 2, y: 17, w: 3, h: 1, solid: true, action: 'shop', name: 'Верстак и каталог' },
+    { id: 'plant1', sprite: 'plant', x: 1, y: 2, w: 1, h: 1, solid: true, action: null, name: 'Фикус' },
+    { id: 'plant2', sprite: 'plant', x: 26, y: 17, w: 1, h: 1, solid: true, action: null, name: 'Фикус' },
+    { id: 'boxes1', sprite: 'boxes', x: 25, y: 16, w: 1, h: 1, solid: true, action: null, name: 'Коробки' },
+    { id: 'box1', sprite: 'box', x: 24, y: 17, w: 1, h: 1, solid: true, action: null, name: 'Коробка' },
+    { id: 'box2', sprite: 'box', x: 1, y: 12, w: 1, h: 1, solid: true, action: null, name: 'Коробка' },
+    { id: 'sofa', sprite: 'sofa', x: 5, y: 15, w: 2, h: 1, solid: true, action: 'sofa', name: 'Продавленный диван' },
+    { id: 'lamp', sprite: 'lamp', x: 8, y: 14, w: 1, h: 1, solid: true, action: null, name: 'Торшер' },
+    { id: 'trash', sprite: 'trash', x: 1, y: 16, w: 1, h: 1, solid: true, action: null, name: 'Мусорка' }
+  ];
+
+  var DECALS = [
+    { sprite: 'rug', x: 2, y: 6 },
+    { sprite: 'pizza', x: 6, y: 10 },
+    { sprite: 'cans', x: 6, y: 4 },
+    { sprite: 'cable', x: 10, y: 2 },
+    { sprite: 'cable', x: 11, y: 2 },
+    { sprite: 'pizza', x: 20, y: 17 }
+  ];
+
+  function isFloor(x, y) {
+    return x >= FLOOR.x0 && x <= FLOOR.x1 && y >= FLOOR.y0 && y <= FLOOR.y1;
+  }
+
+  // Техническая зона: антистатический мат под стойки и фермы
+  var MAT = { x0: 10, y0: 4, x1: 21, y1: 11 };
+  function inMat(x, y) { return x >= MAT.x0 && x <= MAT.x1 && y >= MAT.y0 && y <= MAT.y1; }
+
+  function floorSprite(x, y) {
+    if (inMat(x, y)) return 'floor_mat';
+    var h = (x * 7 + y * 13) % 12;
+    if (h === 0) return 'floor_wood3';
+    if (h === 5) return 'floor_wood4';
+    return (h % 2) ? 'floor_wood2' : 'floor_wood';
+  }
+
+  var baseSolid = null;
+  function buildBase() {
+    baseSolid = new Uint8Array(W * H);
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        if (!isFloor(x, y)) baseSolid[y * W + x] = 1;
+      }
+    }
+    STATICS.forEach(function (o) {
+      if (!o.solid) return;
+      for (var y = o.y; y < o.y + o.h; y++)
+        for (var x = o.x; x < o.x + o.w; x++)
+          if (x >= 0 && x < W && y >= 0 && y < H) baseSolid[y * W + x] = 1;
+    });
+  }
+  buildBase();
+
+  function deviceRect(d) {
+    var it = HG.State.itemById(d.itemId);
+    var w = d.rot ? it.h : it.w, h = d.rot ? it.w : it.h;
+    return { x: d.x, y: d.y, w: w, h: h };
+  }
+
+  function buildCollision(devices) {
+    var grid = new Uint8Array(baseSolid);
+    devices.forEach(function (d) {
+      var r = deviceRect(d);
+      for (var y = r.y; y < r.y + r.h; y++)
+        for (var x = r.x; x < r.x + r.w; x++)
+          if (x >= 0 && x < W && y >= 0 && y < H) grid[y * W + x] = 1;
+    });
+    return grid;
+  }
+
+  // Проверка связности: игрок должен иметь путь к столу и двери.
+  function reachable(grid, from, to) {
+    if (grid[to.y * W + to.x]) return false;
+    var seen = new Uint8Array(W * H), q = [from.y * W + from.x];
+    seen[q[0]] = 1;
+    while (q.length) {
+      var i = q.pop(), x = i % W, y = (i / W) | 0;
+      if (x === to.x && y === to.y) return true;
+      var nb = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+      for (var k = 0; k < 4; k++) {
+        var nx = nb[k][0], ny = nb[k][1];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        var j = ny * W + nx;
+        if (!seen[j] && !grid[j]) { seen[j] = 1; q.push(j); }
+      }
+    }
+    return false;
+  }
+
+  HG.World = {
+    W: W, H: H, T: T, FLOOR: FLOOR, STATICS: STATICS, DECALS: DECALS,
+    PW: W * T, PH: H * T,
+    isFloor: isFloor, MAT: MAT, inMat: inMat,
+    floorSprite: floorSprite,
+    deviceRect: deviceRect,
+    buildCollision: buildCollision,
+    baseSolid: function () { return baseSolid; },
+
+    // Можно ли поставить габарит w×h в тайл (x,y)
+    canPlace: function (grid, devices, x, y, w, h, playerTile) {
+      for (var j = y; j < y + h; j++) {
+        for (var i = x; i < x + w; i++) {
+          if (!isFloor(i, j)) return { ok: false, why: 'Здесь нет пола' };
+          if (grid[j * W + i]) return { ok: false, why: 'Место занято' };
+          if (playerTile && i === playerTile.x && j === playerTile.y) return { ok: false, why: 'Ты стоишь здесь' };
+        }
+      }
+      var test = new Uint8Array(grid);
+      for (var j2 = y; j2 < y + h; j2++)
+        for (var i2 = x; i2 < x + w; i2++) test[j2 * W + i2] = 1;
+      if (playerTile) {
+        if (!reachable(test, playerTile, { x: 3, y: 4 }) || !reachable(test, playerTile, { x: 12, y: 2 }))
+          return { ok: false, why: 'Перекроет проход' };
+      }
+      return { ok: true };
+    },
+
+    // Что находится перед игроком (или под ним)
+    interactAt: function (devices, tx, ty) {
+      for (var i = 0; i < STATICS.length; i++) {
+        var o = STATICS[i];
+        if (!o.action) continue;
+        if (tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h)
+          return { kind: 'static', obj: o, action: o.action, name: o.name };
+      }
+      for (var k = 0; k < devices.length; k++) {
+        var d = devices[k], r = deviceRect(d);
+        if (tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h)
+          return { kind: 'device', obj: d, action: 'device', name: HG.State.itemById(d.itemId).name };
+      }
+      return null;
+    }
+  };
+})(window.HG = window.HG || {});
+
+/* ---- src/render.js ---- */
+/* Рендер мира: пол, стены, y-сортировка объектов, свет, частицы, режим установки. */
+(function (HG) {
+  'use strict';
+  var C = HG.CONFIG, T = 16;
+
+  // Ключевые кадры суточного освещения: [час, r,g,b,a]
+  var LIGHT_KEYS = [
+    [0, 18, 24, 62, 0.60], [5, 20, 26, 64, 0.58], [7, 92, 62, 74, 0.34],
+    [9, 255, 236, 196, 0.06], [16, 255, 232, 190, 0.07], [19, 122, 66, 66, 0.30],
+    [21, 30, 32, 74, 0.52], [24, 18, 24, 62, 0.60]
+  ];
+
+  function lightAt(hour) {
+    var a = LIGHT_KEYS[0], b = LIGHT_KEYS[LIGHT_KEYS.length - 1];
+    for (var i = 0; i < LIGHT_KEYS.length - 1; i++) {
+      if (hour >= LIGHT_KEYS[i][0] && hour <= LIGHT_KEYS[i + 1][0]) { a = LIGHT_KEYS[i]; b = LIGHT_KEYS[i + 1]; break; }
+    }
+    var k = (b[0] - a[0]) === 0 ? 0 : (hour - a[0]) / (b[0] - a[0]);
+    return {
+      r: Math.round(a[1] + (b[1] - a[1]) * k),
+      g: Math.round(a[2] + (b[2] - a[2]) * k),
+      b: Math.round(a[3] + (b[3] - a[3]) * k),
+      a: a[4] + (b[4] - a[4]) * k
+    };
+  }
+
+  function Renderer(canvas) {
+    this.cv = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.ctx.imageSmoothingEnabled = false;
+    this.dust = [];
+    for (var i = 0; i < 34; i++) {
+      this.dust.push({ x: Math.random() * HG.World.PW, y: Math.random() * HG.World.PH, s: 0.15 + Math.random() * 0.4, p: Math.random() * 6.28 });
+    }
+  }
+
+  Renderer.prototype.glow = function (x, y, r, col, alpha) {
+    var ctx = this.ctx;
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + col + ',' + alpha + ')');
+    g.addColorStop(0.55, 'rgba(' + col + ',' + (alpha * 0.35).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + col + ',0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+
+  Renderer.prototype.draw = function (g) {
+    var ctx = this.ctx, s = g.state, cam = g.cam, W = C.VIEW_W, H = C.VIEW_H;
+    var time = g.animTime;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#07070c';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
+
+    var x0 = Math.max(0, Math.floor(cam.x / T) - 1), x1 = Math.min(HG.World.W - 1, Math.ceil((cam.x + W) / T));
+    var y0 = Math.max(0, Math.floor(cam.y / T) - 3), y1 = Math.min(HG.World.H - 1, Math.ceil((cam.y + H) / T) + 1);
+
+    // --- пол
+    for (var y = y0; y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        if (!HG.World.isFloor(x, y)) continue;
+        ctx.drawImage(HG.Sprites.get(HG.World.floorSprite(x, y)), x * T, y * T);
+      }
+    }
+    // --- окантовка технической зоны
+    var M = HG.World.MAT;
+    ctx.fillStyle = 'rgba(135,146,164,0.30)';
+    ctx.fillRect(M.x0 * T - 1, M.y0 * T - 1, (M.x1 - M.x0 + 1) * T + 2, 1);
+    ctx.fillRect(M.x0 * T - 1, (M.y1 + 1) * T, (M.x1 - M.x0 + 1) * T + 2, 1);
+    ctx.fillRect(M.x0 * T - 1, M.y0 * T, 1, (M.y1 - M.y0 + 1) * T);
+    ctx.fillRect((M.x1 + 1) * T, M.y0 * T, 1, (M.y1 - M.y0 + 1) * T);
+    ctx.fillStyle = 'rgba(245,217,78,0.20)';
+    for (var mx = M.x0 * T; mx < (M.x1 + 1) * T; mx += 8) ctx.fillRect(mx, (M.y1 + 1) * T, 4, 1);
+
+    // --- кабель-трасса от железа к щитку
+    var trayY = 2 * T + 3, panelX = 9 * T + 8;
+    s.devices.forEach(function (d) {
+      var r = HG.World.deviceRect(d);
+      var cx = Math.round((r.x + r.w / 2) * T);
+      var topY = r.y * T + 2;
+      ctx.fillStyle = 'rgba(12,15,21,0.75)';
+      ctx.fillRect(cx - 1, trayY, 2, Math.max(0, topY - trayY));
+      ctx.fillRect(Math.min(cx, panelX), trayY - 1, Math.abs(cx - panelX), 2);
+      ctx.fillStyle = 'rgba(97,106,124,0.35)';
+      ctx.fillRect(cx - 1, trayY, 1, Math.max(0, topY - trayY));
+      ctx.fillStyle = 'rgba(245,217,78,0.35)';
+      for (var cy = trayY + 10; cy < topY; cy += 16) ctx.fillRect(cx - 2, cy, 4, 1);
+    });
+
+    // --- ковры и мелочь
+    HG.World.DECALS.forEach(function (d) {
+      ctx.drawImage(HG.Sprites.get(d.sprite), d.x * T, d.y * T);
+    });
+
+    // --- стены
+    for (var wy = y0; wy <= y1; wy++) {
+      for (var wx = x0; wx <= x1; wx++) {
+        var sp = null;
+        if (wy === 0) sp = 'wall_top';
+        else if (wy === 1) sp = 'wall_face';
+        else if (wy === HG.World.H - 1) sp = 'wall_bottom';
+        if (wx === 0) sp = 'wall_left';
+        else if (wx === HG.World.W - 1) sp = 'wall_right';
+        if (sp) ctx.drawImage(HG.Sprites.get(sp), wx * T, wy * T);
+      }
+    }
+    // тень от задней стены на пол
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(T, 2 * T, (HG.World.W - 2) * T, 3);
+
+    // --- настенные объекты
+    var night = HG.State.clock(s.t) / 60;
+    var isNight = night < 6.5 || night > 19.5;
+    HG.World.STATICS.forEach(function (o) {
+      if (!o.wall) return;
+      var spr = (o.sprite === 'window' && isNight) ? HG.Sprites.night('window') : HG.Sprites.get(o.sprite);
+      var dx = o.x * T, dy = (o.y + o.h) * T - spr.height;
+      ctx.drawImage(spr, dx, dy);
+    });
+
+    // --- собираем y-сортируемые объекты
+    var items = [];
+    HG.World.STATICS.forEach(function (o) {
+      if (o.wall) return;
+      var spr = HG.Sprites.get(o.sprite);
+      items.push({ sy: (o.y + o.h) * T, spr: spr, x: o.x * T + (o.w * T - spr.width) / 2, y: (o.y + o.h) * T - spr.height, o: o });
+    });
+    s.devices.forEach(function (d) {
+      var it = HG.State.itemById(d.itemId), r = HG.World.deviceRect(d);
+      var spr = d.rot ? HG.Sprites.rot(it.sprite) : HG.Sprites.get(it.sprite);
+      var bx = r.x * T + (r.w * T - spr.width) / 2, by = (r.y + r.h) * T - spr.height;
+      items.push({ sy: (r.y + r.h) * T, spr: spr, x: bx, y: by, dev: d, it: it, rect: r });
+    });
+    var p = g.player;
+    var pframe = p.moving ? (1 + (Math.floor(p.animT * 8) % 2) * 2) : (Math.floor(time * 1.2) % 2 === 0 ? 0 : 2);
+    var pspr = HG.Sprites.get('player_' + p.dir + '_' + pframe);
+    items.push({ sy: p.y, spr: pspr, x: Math.round(p.x - 8), y: Math.round(p.y - 23), player: true });
+    items.sort(function (a, b) { return a.sy - b.sy; });
+
+    // --- тени
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    items.forEach(function (it) {
+      if (it.player) { ctx.fillRect(it.x + 3, it.y + 22, 10, 2); ctx.fillRect(it.x + 4, it.y + 21, 8, 1); }
+      else if (it.dev) { ctx.fillRect(it.rect.x * T + 1, (it.rect.y + it.rect.h) * T - 2, it.rect.w * T - 2, 3); }
+    });
+
+    // --- объекты
+    var frame = Math.floor(time * 6) % 3;
+    items.forEach(function (it) {
+      ctx.drawImage(it.spr, it.x, it.y);
+      if (it.dev) {
+        var d = it.dev, spec = it.it.spec;
+        var on = !s.breaker.tripped && d.mode !== 'off';
+        if (spec.kind === 'rack') {
+          var led = HG.Sprites.get(it.it.sprite + '_leds' + (on ? frame : 0));
+          if (d.rot) led = HG.Sprites.rot(it.it.sprite + '_leds' + (on ? frame : 0));
+          if (on) ctx.drawImage(led, it.x, it.y);
+          else { ctx.fillStyle = 'rgba(10,10,16,0.45)'; ctx.fillRect(it.x, it.y, it.spr.width, it.spr.height); }
+        } else if (spec.kind === 'rig') {
+          if (on) {
+            var fan = HG.Sprites.get(it.it.sprite + '_fans' + frame);
+            if (d.rot) fan = HG.Sprites.rot(it.it.sprite + '_fans' + frame);
+            ctx.drawImage(fan, it.x, it.y);
+          } else { ctx.fillStyle = 'rgba(10,10,16,0.45)'; ctx.fillRect(it.x, it.y, it.spr.width, it.spr.height); }
+        } else if (!on) {
+          ctx.fillStyle = 'rgba(10,10,16,0.35)'; ctx.fillRect(it.x, it.y, it.spr.width, it.spr.height);
+        }
+        // индикатор режима
+        var mx = it.rect.x * T + it.rect.w * T - 3, my = (it.rect.y + it.rect.h) * T - 4;
+        ctx.fillStyle = d.mode === 'off' ? '#6b7280' : (s.breaker.tripped ? '#e0483f' : (d.mode === 'rent' ? '#41c7f0' : '#37d67a'));
+        ctx.fillRect(mx, my, 2, 2);
+      }
+    });
+
+    // --- мигающий курсор на мониторе
+    if (Math.floor(time * 2) % 2 === 0) {
+      ctx.fillStyle = '#a9f5cf';
+      ctx.fillRect(2 * T + 15, 3 * T + 9 - 16, 3, 1);
+    }
+
+    // --- подсветка цели взаимодействия
+    if (g.target && !g.placing) {
+      var r = g.target.kind === 'device' ? HG.World.deviceRect(g.target.obj) : g.target.obj;
+      var pulse = 0.45 + 0.35 * Math.sin(time * 6);
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = '#41c7f0';
+      var rx = r.x * T, ry = r.y * T, rw = r.w * T, rh = r.h * T;
+      ctx.fillRect(rx, ry, 4, 1); ctx.fillRect(rx, ry, 1, 4);
+      ctx.fillRect(rx + rw - 4, ry, 4, 1); ctx.fillRect(rx + rw - 1, ry, 1, 4);
+      ctx.fillRect(rx, ry + rh - 1, 4, 1); ctx.fillRect(rx, ry + rh - 4, 1, 4);
+      ctx.fillRect(rx + rw - 4, ry + rh - 1, 4, 1); ctx.fillRect(rx + rw - 1, ry + rh - 4, 1, 4);
+      ctx.globalAlpha = 1;
+    }
+
+    // --- режим установки
+    if (g.placing) this.drawPlacement(g);
+
+    // --- свет
+    var L = lightAt(night);
+    ctx.fillStyle = 'rgba(' + L.r + ',' + L.g + ',' + L.b + ',' + L.a.toFixed(3) + ')';
+    ctx.fillRect(cam.x - 4, cam.y - 4, W + 8, H + 8);
+
+    ctx.globalCompositeOperation = 'lighter';
+    // лампы потолка
+    var lampA = 0.10 + 0.22 * Math.max(0, (L.a - 0.1) / 0.5);
+    this.glow(8 * T, 6 * T, 92, '255,214,150', lampA);
+    this.glow(19 * T, 11 * T, 104, '255,214,150', lampA * 0.9);
+    // монитор
+    this.glow(3.1 * T, 3.4 * T, 34, '80,255,180', 0.16 + 0.03 * Math.sin(time * 9));
+    // подсветка персонажа, чтобы он читался ночью
+    this.glow(p.x, p.y - 10, 30, '200,220,255', 0.05 + 0.10 * Math.max(0, (L.a - 0.15) / 0.45));
+    // свет из окон днём
+    if (!isNight) {
+      this.glow(6 * T, 3.4 * T, 60, '190,220,255', 0.13);
+      this.glow(20 * T, 3.4 * T, 60, '190,220,255', 0.11);
+    } else {
+      this.glow(6 * T, 3.2 * T, 40, '120,150,220', 0.10);
+      this.glow(20 * T, 3.2 * T, 40, '120,150,220', 0.09);
+    }
+    // свечение железа
+    s.devices.forEach(function (d) {
+      var it = HG.State.itemById(d.itemId), r = HG.World.deviceRect(d);
+      if (s.breaker.tripped || d.mode === 'off') return;
+      var cx = (r.x + r.w / 2) * T, cy = (r.y + r.h / 2) * T;
+      if (it.spec.kind === 'rack') this.glow(cx, cy, 26, '60,200,255', 0.10 + 0.02 * Math.sin(time * 4 + d.id));
+      else if (it.spec.kind === 'rig') this.glow(cx, cy, 30, '255,150,60', 0.09 + 0.02 * Math.sin(time * 5 + d.id));
+      else if (it.spec.kind === 'cooler') this.glow(cx, cy, 24, '120,220,255', 0.07);
+    }, this);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // --- пылинки
+    ctx.fillStyle = 'rgba(255,240,210,0.16)';
+    for (var i = 0; i < this.dust.length; i++) {
+      var d2 = this.dust[i];
+      d2.x += Math.sin(time * 0.3 + d2.p) * 0.06;
+      d2.y -= d2.s * 0.06;
+      if (d2.y < 2 * T) { d2.y = (HG.World.H - 1) * T; d2.x = Math.random() * HG.World.PW; }
+      ctx.fillRect(Math.round(d2.x), Math.round(d2.y), 1, 1);
+    }
+
+    ctx.restore();
+
+    // --- виньетка
+    var vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.92);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  };
+
+  Renderer.prototype.drawPlacement = function (g) {
+    var ctx = this.ctx, pl = g.placing;
+    var it = HG.State.itemById(pl.itemId);
+    var w = pl.rot ? it.h : it.w, h = pl.rot ? it.w : it.h;
+    // сетка
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = '#41c7f0';
+    for (var y = HG.World.FLOOR.y0; y <= HG.World.FLOOR.y1 + 1; y++)
+      ctx.fillRect(HG.World.FLOOR.x0 * T, y * T, (HG.World.FLOOR.x1 - HG.World.FLOOR.x0 + 1) * T, 1);
+    for (var x = HG.World.FLOOR.x0; x <= HG.World.FLOOR.x1 + 1; x++)
+      ctx.fillRect(x * T, HG.World.FLOOR.y0 * T, 1, (HG.World.FLOOR.y1 - HG.World.FLOOR.y0 + 1) * T);
+    ctx.globalAlpha = 1;
+
+    var ok = pl.valid;
+    ctx.globalAlpha = 0.30;
+    ctx.fillStyle = ok ? '#37d67a' : '#e0483f';
+    ctx.fillRect(pl.x * T, pl.y * T, w * T, h * T);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = ok ? '#37d67a' : '#e0483f';
+    ctx.fillRect(pl.x * T, pl.y * T, w * T, 1);
+    ctx.fillRect(pl.x * T, (pl.y + h) * T - 1, w * T, 1);
+    ctx.fillRect(pl.x * T, pl.y * T, 1, h * T);
+    ctx.fillRect((pl.x + w) * T - 1, pl.y * T, 1, h * T);
+
+    var spr = pl.rot ? HG.Sprites.rot(it.sprite) : HG.Sprites.get(it.sprite);
+    ctx.globalAlpha = 0.75;
+    ctx.drawImage(spr, pl.x * T + (w * T - spr.width) / 2, (pl.y + h) * T - spr.height);
+    ctx.globalAlpha = 1;
+  };
+
+  HG.Renderer = Renderer;
+  HG.lightAt = lightAt;
+})(window.HG = window.HG || {});
+
+/* ---- src/audio.js ---- */
+/* Процедурный звук на WebAudio: гул вентиляторов, щелчки, сигналы. Без аудиофайлов. */
+(function (HG) {
+  'use strict';
+  var ctx = null, master = null, hum = null, humGain = null, noiseSrc = null, enabled = true, ready = false;
+
+  function init() {
+    if (ready) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = enabled ? 0.5 : 0;
+      master.connect(ctx.destination);
+
+      // гул железа: шум через фильтр + низкие пилы
+      var len = ctx.sampleRate * 2;
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var data = buf.getChannelData(0);
+      var last = 0;
+      for (var i = 0; i < len; i++) {
+        var w = Math.random() * 2 - 1;
+        last = (last + 0.02 * w) / 1.02;
+        data[i] = last * 3.2;
+      }
+      noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = buf; noiseSrc.loop = true;
+      var lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 620; lp.Q.value = 0.7;
+      humGain = ctx.createGain(); humGain.gain.value = 0.0;
+      noiseSrc.connect(lp); lp.connect(humGain); humGain.connect(master);
+      noiseSrc.start();
+
+      hum = ctx.createOscillator();
+      hum.type = 'sawtooth'; hum.frequency.value = 58;
+      var hg = ctx.createGain(); hg.gain.value = 0.035;
+      var lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 180;
+      hum.connect(lp2); lp2.connect(hg); hg.connect(humGain);
+      hum.start();
+      ready = true;
+    } catch (e) { ready = false; }
+  }
+
+  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
+
+  function beep(freq, dur, type, vol, slideTo) {
+    if (!ready || !enabled) return;
+    try {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(freq, ctx.currentTime);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), ctx.currentTime + dur);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(vol || 0.12, ctx.currentTime + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+      o.connect(g); g.connect(master);
+      o.start(); o.stop(ctx.currentTime + dur + 0.02);
+    } catch (e) {}
+  }
+
+  function noiseBurst(dur, freq, vol) {
+    if (!ready || !enabled) return;
+    try {
+      var len = Math.floor(ctx.sampleRate * dur);
+      var b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      var src = ctx.createBufferSource(); src.buffer = b;
+      var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq || 900; f.Q.value = 1.2;
+      var g = ctx.createGain(); g.gain.value = vol || 0.2;
+      src.connect(f); f.connect(g); g.connect(master); src.start();
+    } catch (e) {}
+  }
+
+  var SFX = {
+    click: function () { beep(880, 0.04, 'square', 0.05); },
+    open: function () { beep(520, 0.06, 'square', 0.06); beep(780, 0.07, 'square', 0.04); },
+    close: function () { beep(420, 0.06, 'square', 0.05, 260); },
+    place: function () { noiseBurst(0.16, 320, 0.28); beep(150, 0.12, 'square', 0.1, 90); },
+    pick: function () { beep(300, 0.08, 'square', 0.08, 520); },
+    buy: function () { beep(660, 0.07, 'square', 0.09); setTimeout(function () { beep(990, 0.1, 'square', 0.08); }, 70); },
+    error: function () { beep(180, 0.18, 'sawtooth', 0.1, 110); },
+    hit: function () { beep(1200, 0.05, 'square', 0.08); },
+    miss: function () { noiseBurst(0.12, 400, 0.22); beep(200, 0.14, 'sawtooth', 0.09, 120); },
+    win: function () { [660, 880, 1320].forEach(function (f, i) { setTimeout(function () { beep(f, 0.13, 'square', 0.09); }, i * 90); }); },
+    fail: function () { [400, 300, 200].forEach(function (f, i) { setTimeout(function () { beep(f, 0.16, 'sawtooth', 0.09); }, i * 110); }); },
+    trip: function () { noiseBurst(0.3, 180, 0.4); beep(90, 0.4, 'sawtooth', 0.14, 50); },
+    coin: function () { beep(1046, 0.06, 'triangle', 0.09); setTimeout(function () { beep(1568, 0.12, 'triangle', 0.07); }, 60); },
+    sleep: function () { beep(330, 0.3, 'sine', 0.08, 160); },
+    step: function () { noiseBurst(0.05, 260, 0.06); }
+  };
+
+  HG.Audio = {
+    init: init, resume: resume, sfx: SFX,
+    setEnabled: function (v) { enabled = v; if (master) master.gain.value = v ? 0.5 : 0; },
+    isEnabled: function () { return enabled; },
+    // громкость гула зависит от работающего железа
+    setLoad: function (kw, rigs) {
+      if (!ready || !humGain) return;
+      var target = Math.min(0.28, kw * 0.045 + rigs * 0.012);
+      try { humGain.gain.setTargetAtTime(enabled ? target : 0, ctx.currentTime, 0.6); } catch (e) {}
+    }
+  };
+})(window.HG = window.HG || {});
+
+/* ---- src/ui.js ---- */
+/* Весь интерфейс: HUD, панели, тосты, мини-игра. DOM-слой, отделён от симуляции. */
+(function (HG) {
+  'use strict';
+  var C = HG.CONFIG, S = HG.State;
+  var $ = function (id) { return document.getElementById(id); };
+  var el = {};
+  var game = null;
+  var cur = null;            // {kind, data, tab}
+  var hudT = 0;
+
+  function money(v) {
+    var neg = v < 0; v = Math.abs(Math.round(v));
+    var s = String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return (neg ? '−$' : '$') + s;
+  }
+  function money2(v) { return (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(2); }
+  function dots(n, max) { var s = ''; for (var i = 0; i < (max || 5); i++) s += i < n ? '●' : '○'; return s; }
+  function hhmm(t) {
+    var m = S.clock(t), h = Math.floor(m / 60), mm = Math.floor(m % 60);
+    return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+  }
+  function hoursLeft(t, now) { return Math.max(0, (t - now) / 60); }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  /* ---------------------------------------------------------------- HUD */
+  function updateHUD(g, dt) {
+    hudT += dt;
+    if (hudT < 0.12) return;
+    hudT = 0;
+    var s = g.state, m = S.derive(s);
+    el.money.textContent = money(s.money);
+    el.net.textContent = (m.netPerDay >= 0 ? '+' : '−') + money(Math.abs(m.netPerDay)).replace('−', '') + '/сут';
+    el.net.className = 'sub ' + (m.netPerDay >= 0 ? 'up' : 'down');
+    el.coins.textContent = s.coins.toFixed(4);
+    var h = s.priceHist, prev = h.length > 1 ? h[h.length - 2] : s.price;
+    var up = s.price >= prev;
+    el.price.innerHTML = '$' + s.price.toFixed(0) + ' <i id="h-trend" class="' + (up ? 'up' : 'down') + '">' + (up ? '▲' : '▼') + '</i>';
+    el.power.textContent = (s.breaker.tripped ? 'ВЫБИТО' : m.drawOn.toFixed(2)) + ' / ' + m.cap.toFixed(1) + ' кВт';
+    var pct = Math.min(100, m.loadPct * 100);
+    el.powerbar.style.width = pct + '%';
+    el.powerbar.className = s.breaker.tripped ? 'bad' : (pct > 85 ? 'warn' : '');
+    el.temp.textContent = s.temp.toFixed(1) + '°C';
+    el.temp.style.color = s.temp > 38 ? 'var(--red)' : (s.temp > 32 ? 'var(--amber)' : 'var(--orange)');
+    el.throttle.textContent = m.throttle < 1 ? 'троттлинг −' + Math.round((1 - m.throttle) * 100) + '%' : 'без троттлинга';
+    el.rep.textContent = s.rep;
+    el.demand.textContent = 'спрос ' + Math.round(m.demand) + 'U';
+    el.day.textContent = 'День ' + S.absDay(s.t);
+    el.time.textContent = hhmm(s.t);
+    el.status.textContent = s.breaker.tripped ? '⚠ ЩИТОК ВЫБИТ — подойди к щитку [E]'
+      : ('железо: ' + m.online + '/' + m.total + ' · аренда ' + money2(m.rentPerHour) + '/ч · майнинг ' + money2(m.mineUsdPerHour) + '/ч');
+    el.status.style.color = s.breaker.tripped ? 'var(--red)' : 'var(--green)';
+    el.pause.classList.toggle('hidden', !g.paused);
+  }
+
+  /* ---------------------------------------------------------------- тосты */
+  function toast(text, kind) {
+    var d = document.createElement('div');
+    d.className = 'toast ' + (kind || '');
+    d.textContent = text;
+    el.toasts.appendChild(d);
+    setTimeout(function () { d.classList.add('fade'); }, 3600);
+    setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 4100);
+    while (el.toasts.children.length > 5) el.toasts.removeChild(el.toasts.firstChild);
+  }
+
+  /* ---------------------------------------------------------------- панели */
+  function tabs(list, active) {
+    return list.map(function (t) {
+      return '<button data-act="tab" data-id="' + t[0] + '" class="' + (t[0] === active ? 'on' : '') + '">' + t[1] + '</button>';
+    }).join('');
+  }
+  function kv(k, v, cls) { return '<div class="kv"><span>' + k + '</span><b class="' + (cls || '') + '">' + v + '</b></div>'; }
+  function tag(t, c) { return '<span class="tag ' + (c || '') + '">' + t + '</span>'; }
+
+  function specTags(it) {
+    var sp = it.spec, out = [];
+    if (sp.u) out.push(tag(sp.u + 'U', 'g'));
+    if (sp.th) out.push(tag(sp.th + ' TH/s', 'a'));
+    out.push(tag(sp.kw.toFixed(2) + ' кВт', 'r'));
+    if (sp.cool) out.push(tag('−' + sp.cool + ' кВт тепла', ''));
+    if (sp.uptime) out.push(tag('+' + Math.round(sp.uptime * 100) + '% аптайм', 'p'));
+    out.push(tag(it.w + '×' + it.h + ' тайла', ''));
+    return out.join('');
+  }
+
+  function modeBtn(d, mode, label) {
+    return '<button class="btn sm ' + (d.mode === mode ? 'primary' : '') + '" data-act="mode" data-id="' + d.id + '" data-mode="' + mode + '">' + label + '</button>';
+  }
+
+  function deviceIncome(s, d, m) {
+    var sp = S.itemById(d.itemId).spec;
+    if (d.mode === 'off' || s.breaker.tripped) return '—';
+    if (sp.kind === 'rack' && d.mode === 'rent')
+      return money2(sp.u * m.occ * C.RENT_PER_U_HOUR * m.priceMult * m.uptime * m.throttle) + '/ч';
+    if (sp.kind === 'rig' && d.mode === 'mine')
+      return money2(sp.th * C.HASH_COIN_PER_TH_HOUR * m.throttle * s.price) + '/ч';
+    return '−' + money2(sp.kw * C.PRICE_KWH) + '/ч';
+  }
+
+  var P = {};
+
+  P.terminal = function (s, tab) {
+    var m = S.derive(s);
+    var body = '', foot = '';
+    if (tab === 'jobs') {
+      body = s.jobs.length ? s.jobs.map(function (j) {
+        return '<div class="job"><div class="info"><h4>' + esc(j.title) + '</h4>' +
+          '<div class="meta"><span class="dots">' + dots(j.diff) + '</span><span>' + esc(j.client) + '</span>' +
+          '<span>' + j.ip + ':' + j.port + '</span><span>осталось ' + hoursLeft(j.expires, s.t).toFixed(1) + ' ч</span></div></div>' +
+          '<div class="pay">' + money(j.pay) + '</div>' +
+          '<div class="acts"><button class="btn primary sm" data-act="accept" data-id="' + j.id + '">ВЗЛОМАТЬ</button>' +
+          '<button class="btn sm" data-act="autohack" data-id="' + j.id + '">авто −25%</button></div></div>';
+      }).join('') : '<div class="empty">Заказов нет. Новые приходят каждые несколько часов — прокачай канал связи, чтобы шли чаще.</div>';
+      foot = 'Репутация: <b>' + s.rep + '</b> · Тулзы: <b>ур. ' + S.level(s, 'tools') + '</b> · Выполнено: <b>' + s.stats.jobsDone + '</b> · Провалено: <b>' + s.stats.jobsFailed + '</b>';
+    } else if (tab === 'rent') {
+      var racks = s.devices.filter(function (d) { return S.itemById(d.itemId).spec.kind === 'rack'; });
+      body = '<div class="sect">Сдача стоек в аренду</div>' +
+        kv('Мощность под аренду', m.rackU + 'U') +
+        kv('Спрос клиентов', Math.round(m.demand) + 'U', m.demand >= m.rackU ? 'up' : 'down') +
+        kv('Загрузка', Math.round(m.occ * 100) + '%') +
+        kv('Аптайм (SLA)', (m.uptime * 100).toFixed(1) + '%') +
+        kv('Ставка', money2(C.RENT_PER_U_HOUR) + ' за U в час') +
+        kv('Доход', money2(m.rentPerHour) + '/ч  ·  ' + money(m.rentPerHour * 24) + '/сут', 'up') +
+        '<div class="sect">Стойки</div>' +
+        (racks.length ? '<table><tr><th>Устройство</th><th>Юниты</th><th>Режим</th><th>Доход</th></tr>' +
+          racks.map(function (d) {
+            var it = S.itemById(d.itemId);
+            return '<tr><td>' + it.name + ' <span style="color:#4d5b6b">#' + d.id + '</span></td><td>' + it.spec.u + 'U</td>' +
+              '<td>' + modeBtn(d, 'rent', 'АРЕНДА') + ' ' + modeBtn(d, 'off', 'ВЫКЛ') + '</td>' +
+              '<td>' + deviceIncome(s, d, m) + '</td></tr>';
+          }).join('') + '</table>' : '<div class="empty">Стоек нет. Купи в каталоге на верстаке.</div>') +
+        '<p class="note" style="margin-top:10px">Спрос растёт от репутации (заказы) и канала связи. Если стоек больше, чем спроса — загрузка падает, и лишнее железо просто жрёт электричество.</p>';
+      foot = 'Электричество: <b>' + money2(m.powerPerHour) + '/ч</b>';
+    } else if (tab === 'mine') {
+      var rigs = s.devices.filter(function (d) { return S.itemById(d.itemId).spec.kind === 'rig'; });
+      var h = s.priceHist, mn = Math.min.apply(null, h), mx = Math.max.apply(null, h), rng = Math.max(1, mx - mn);
+      body = '<div class="sect">Кошелёк MillCoin (MC)</div>' +
+        kv('Баланс', s.coins.toFixed(5) + ' MC', 'up') +
+        kv('Курс', money2(s.price)) +
+        kv('Стоимость кошелька', money2(s.coins * s.price), 'up') +
+        '<div class="spark">' + h.map(function (p) { return '<i style="height:' + (6 + (p - mn) / rng * 38).toFixed(1) + 'px"></i>'; }).join('') + '</div>' +
+        '<button class="btn primary" data-act="sellcoins">ПРОДАТЬ ВСЁ ЗА ' + money2(s.coins * s.price) + '</button>' +
+        '<div class="sect">Хешрейт</div>' +
+        kv('Суммарно', m.th + ' TH/s') +
+        kv('Намайнивается', m.coinsPerHour.toFixed(5) + ' MC/ч') +
+        kv('В деньгах', money2(m.mineUsdPerHour) + '/ч  ·  ' + money(m.mineUsdPerHour * 24) + '/сут', 'up') +
+        kv('Электричество ферм', money2(rigs.reduce(function (a, d) { return a + (d.mode === 'mine' ? S.itemById(d.itemId).spec.kw : 0); }, 0) * C.PRICE_KWH) + '/ч', 'down') +
+        '<div class="sect">Фермы</div>' +
+        (rigs.length ? '<table><tr><th>Устройство</th><th>Хешрейт</th><th>Режим</th><th>Доход</th></tr>' +
+          rigs.map(function (d) {
+            var it = S.itemById(d.itemId);
+            return '<tr><td>' + it.name + ' <span style="color:#4d5b6b">#' + d.id + '</span></td><td>' + it.spec.th + ' TH/s</td>' +
+              '<td>' + modeBtn(d, 'mine', 'МАЙНИНГ') + ' ' + modeBtn(d, 'off', 'ВЫКЛ') + '</td><td>' + deviceIncome(s, d, m) + '</td></tr>';
+          }).join('') + '</table>' : '<div class="empty">Ферм нет. Купи «Гараж» в каталоге — окупается примерно за неделю.</div>') +
+        '<p class="note" style="margin-top:10px">Курс гуляет каждый час. Продавать лучше на зелёных свечах, но никто не знает, где пик.</p>';
+      foot = 'Намайнено всего: <b>' + s.stats.mined.toFixed(4) + ' MC</b>';
+    } else if (tab === 'up') {
+      body = '<div class="grid">' + C.UPGRADES.map(function (u) {
+        var lv = S.level(s, u.id), maxed = lv >= u.max, cost = S.upCost(s, u.id);
+        var now = S.upValue(s, u.id), next = now + u.step;
+        return '<div class="card"><h4>' + u.name + '</h4>' +
+          '<div class="specs">' + tag('ур. ' + lv + '/' + u.max, 'p') + tag(now.toFixed(u.id === 'net' ? 1 : 1) + ' ' + u.unit, 'g') +
+          (maxed ? '' : tag('→ ' + next.toFixed(1) + ' ' + u.unit, 'a')) + '</div>' +
+          '<div class="desc">' + u.desc + '</div>' +
+          '<div class="row"><span class="price ' + (s.money < cost ? 'no' : '') + '">' + (maxed ? 'МАКС' : money(cost)) + '</span>' +
+          '<button class="btn primary sm" data-act="upgrade" data-id="' + u.id + '"' + (maxed || s.money < cost ? ' disabled' : '') + '>УЛУЧШИТЬ</button></div></div>';
+      }).join('') + '</div>';
+      foot = 'Наличные: <b>' + money(s.money) + '</b>';
+    } else {
+      body = '<div class="logs">' + (s.log && s.log.length ? s.log.map(function (l) {
+        return '<div class="' + l.kind + '"><time>Д' + S.absDay(l.t) + ' ' + hhmm(l.t) + '</time>' + esc(l.text) + '</div>';
+      }).join('') : '<div class="empty">Журнал пуст.</div>') + '</div>';
+      foot = 'Всего заработано: <b>' + money(s.stats.earned) + '</b> · Потрачено: <b>' + money(s.stats.spent) + '</b> · кВт·ч: <b>' + s.stats.kwh.toFixed(1) + '</b>';
+    }
+    return {
+      title: 'Терминал · root@basement', tabs: tabs([['jobs', 'ЗАКАЗЫ'], ['rent', 'АРЕНДА'], ['mine', 'МАЙНИНГ'], ['up', 'АПГРЕЙДЫ'], ['log', 'ЖУРНАЛ']], tab),
+      body: body, foot: foot
+    };
+  };
+
+  P.shop = function (s) {
+    var cats = ['Серверы', 'Майнинг', 'Инфраструктура'];
+    var body = cats.map(function (cat) {
+      var items = C.SHOP.filter(function (i) { return i.cat === cat; });
+      return '<div class="sect">' + cat + '</div><div class="grid">' + items.map(function (it) {
+        var afford = s.money >= it.price;
+        return '<div class="card"><h4>' + it.name + '</h4><div class="specs">' + specTags(it) + '</div>' +
+          '<div class="desc">' + it.desc + '</div>' +
+          '<div class="row"><span class="price ' + (afford ? '' : 'no') + '">' + money(it.price) + '</span>' +
+          '<button class="btn primary sm" data-act="buy" data-id="' + it.id + '"' + (afford ? '' : ' disabled') + '>КУПИТЬ</button></div></div>';
+      }).join('') + '</div>';
+    }).join('');
+    return {
+      title: 'Каталог железки · верстак', body: body,
+      foot: 'Наличные: <b>' + money(s.money) + '</b>' +
+        (s.inventory.length
+          ? ' · На складе: <b>' + s.inventory.length + '</b> <button class="btn sm primary" data-act="placelast">РАЗМЕСТИТЬ ПОСЛЕДНЮЮ</button>'
+          : ' · Покупка попадает на склад — ставь через <b>B</b>') +
+        ' <button class="btn sm" data-act="openstorage">СКЛАД</button>'
+    };
+  };
+
+  P.storage = function (s) {
+    var body = '<div class="sect">На складе (не установлено)</div>';
+    body += s.inventory.length ? '<table><tr><th>Устройство</th><th>Габарит</th><th></th></tr>' + s.inventory.map(function (inv) {
+      var it = S.itemById(inv.itemId);
+      return '<tr><td>' + it.name + '</td><td>' + it.w + '×' + it.h + '</td>' +
+        '<td style="text-align:right"><button class="btn primary sm" data-act="place" data-id="' + inv.uid + '">РАЗМЕСТИТЬ</button> ' +
+        '<button class="btn sm danger" data-act="sellinv" data-id="' + inv.uid + '">ВЕРНУТЬ ' + money(it.price * 0.8) + '</button></td></tr>';
+    }).join('') + '</table>' : '<div class="empty">Пусто. Всё купленное ставится в комнате.</div>';
+
+    body += '<div class="sect">Установлено в комнате</div>';
+    var m = S.derive(s);
+    body += s.devices.length ? '<table><tr><th>Устройство</th><th>Позиция</th><th>Режим</th><th>Доход</th><th></th></tr>' + s.devices.map(function (d) {
+      var it = S.itemById(d.itemId);
+      return '<tr><td>' + it.name + '</td><td>' + d.x + ',' + d.y + '</td><td>' +
+        (d.mode === 'off' ? 'выкл' : d.mode === 'rent' ? 'аренда' : d.mode === 'mine' ? 'майнинг' : 'вкл') + '</td>' +
+        '<td>' + deviceIncome(s, d, m) + '</td>' +
+        '<td style="text-align:right"><button class="btn sm" data-act="unplace" data-id="' + d.id + '">УБРАТЬ</button></td></tr>';
+    }).join('') + '</table>' : '<div class="empty">В комнате нет железа.</div>';
+    return { title: 'Склад и расстановка', body: body, foot: 'Убрать устройство можно и в игре: подойди и нажми <b>X</b>.' };
+  };
+
+  P.power = function (s) {
+    var m = S.derive(s);
+    var pct = Math.min(100, m.loadPct * 100);
+    var body = '<div class="sect">Ввод электричества</div>' +
+      kv('Доступно', m.cap.toFixed(1) + ' кВт') +
+      kv('Потребление сейчас', m.drawOn.toFixed(2) + ' кВт', m.overload ? 'down' : 'up') +
+      kv('Все устройства (если включить)', m.drawAll.toFixed(2) + ' кВт') +
+      kv('Тариф', money2(C.PRICE_KWH) + ' / кВт·ч') +
+      kv('Счёт', money2(m.powerPerHour) + '/ч  ·  ' + money(m.powerPerHour * 24) + '/сут', 'down') +
+      '<div class="bar" style="height:10px;margin:10px 0"><i style="width:' + pct + '%" class="' + (s.breaker.tripped ? 'bad' : pct > 85 ? 'warn' : '') + '"></i></div>' +
+      (s.breaker.tripped
+        ? '<p class="note bad">ЩИТОК ВЫБИТ. Всё железо обесточено, доход остановлен. Уменьши нагрузку (выключи часть устройств) или улучши ввод, затем взводи рубильник.</p>' +
+          '<button class="btn primary" data-act="resetbreaker">ВЗВЕСТИ РУБИЛЬНИК</button>'
+        : '<p class="note good">Щиток в порядке. Запас: ' + (m.cap - m.drawOn).toFixed(2) + ' кВт.</p>') +
+      '<div class="sect">Потребители</div>' +
+      '<table><tr><th>Устройство</th><th>кВт</th><th>Состояние</th><th></th></tr>' +
+      s.devices.map(function (d) {
+        var it = S.itemById(d.itemId);
+        return '<tr><td>' + it.name + '</td><td>' + it.spec.kw.toFixed(2) + '</td><td>' +
+          (s.breaker.tripped ? 'обесточено' : d.mode === 'off' ? 'выключено' : 'работает') + '</td>' +
+          '<td style="text-align:right">' + modeBtn(d, d.mode === 'off' ? (it.spec.kind === 'rig' ? 'mine' : it.spec.kind === 'rack' ? 'rent' : 'on') : 'off', d.mode === 'off' ? 'ВКЛ' : 'ВЫКЛ') + '</td></tr>';
+      }).join('') + '</table>' +
+      '<div class="sect">Апгрейд ввода</div>' + upgradeCard(s, 'power');
+    return { title: 'Электрощиток', body: body, foot: 'Выбивало раз: <b>' + s.breaker.trips + '</b>' };
+  };
+
+  function upgradeCard(s, id) {
+    var u = S.upById(id), lv = S.level(s, id), maxed = lv >= u.max, cost = S.upCost(s, id);
+    return '<div class="card"><h4>' + u.name + '</h4><div class="specs">' + tag('ур. ' + lv + '/' + u.max, 'p') +
+      tag(S.upValue(s, id).toFixed(1) + ' ' + u.unit, 'g') + (maxed ? '' : tag('→ ' + (S.upValue(s, id) + u.step).toFixed(1) + ' ' + u.unit, 'a')) + '</div>' +
+      '<div class="desc">' + u.desc + '</div><div class="row"><span class="price ' + (s.money < cost ? 'no' : '') + '">' + (maxed ? 'МАКС' : money(cost)) + '</span>' +
+      '<button class="btn primary sm" data-act="upgrade" data-id="' + id + '"' + (maxed || s.money < cost ? ' disabled' : '') + '>УЛУЧШИТЬ</button></div></div>';
+  }
+
+  P.cooling = function (s) {
+    var m = S.derive(s);
+    var body = '<div class="sect">Тепловой баланс</div>' +
+      kv('Выделяется тепла', m.heat.toFixed(2) + ' кВт', 'down') +
+      kv('Отводится', m.cool.toFixed(2) + ' кВт', 'up') +
+      kv('Избыток', Math.max(0, m.heat - m.cool).toFixed(2) + ' кВт', m.heat > m.cool ? 'down' : 'up') +
+      kv('Температура в комнате', s.temp.toFixed(1) + '°C') +
+      kv('Троттлинг', m.throttle < 1 ? '−' + Math.round((1 - m.throttle) * 100) + '% дохода' : 'нет', m.throttle < 1 ? 'down' : 'up') +
+      '<p class="note" style="margin-top:10px">Выше 32°C железо начинает сбрасывать частоты: и аренда, и майнинг приносят меньше. Напольные кондиционеры ставятся прямо в комнате, вытяжка покупается как апгрейд.</p>' +
+      '<div class="sect">Вытяжка</div>' + upgradeCard(s, 'cooling') +
+      '<div class="sect">Напольный кондиционер</div><div class="grid">' +
+      C.SHOP.filter(function (i) { return i.id === 'cooler'; }).map(function (it) {
+        return '<div class="card"><h4>' + it.name + '</h4><div class="specs">' + specTags(it) + '</div><div class="desc">' + it.desc + '</div>' +
+          '<div class="row"><span class="price ' + (s.money < it.price ? 'no' : '') + '">' + money(it.price) + '</span>' +
+          '<button class="btn primary sm" data-act="buy" data-id="' + it.id + '"' + (s.money < it.price ? ' disabled' : '') + '>КУПИТЬ</button></div></div>';
+      }).join('') + '</div>';
+    return { title: 'Сплит-система и вентиляция', body: body };
+  };
+
+  P.device = function (s, d) {
+    var it = S.itemById(d.itemId), m = S.derive(s), sp = it.spec;
+    var modes = sp.kind === 'rack' ? [['rent', 'АРЕНДА'], ['off', 'ВЫКЛ']]
+      : sp.kind === 'rig' ? [['mine', 'МАЙНИНГ'], ['off', 'ВЫКЛ']]
+        : [['on', 'ВКЛ'], ['off', 'ВЫКЛ']];
+    var body = '<div class="specs" style="margin-bottom:10px">' + specTags(it) + '</div>' +
+      '<p class="note">' + it.desc + '</p><div class="sect">Показатели</div>' +
+      kv('Позиция', d.x + ', ' + d.y + (d.rot ? ' (повёрнуто)' : '')) +
+      kv('Состояние', s.breaker.tripped ? 'обесточено' : d.mode === 'off' ? 'выключено' : 'работает', s.breaker.tripped ? 'down' : '') +
+      kv('Доход', deviceIncome(s, d, m), 'up') +
+      kv('Электричество', money2(sp.kw * C.PRICE_KWH) + '/ч', 'down') +
+      (sp.kind === 'rack' ? kv('Загрузка арендой', Math.round(m.occ * 100) + '%') : '') +
+      (sp.kind === 'rig' ? kv('Курс MC', money2(s.price)) : '') +
+      '<div class="sect">Режим</div><div style="display:flex;gap:6px">' +
+      modes.map(function (mo) { return modeBtn(d, mo[0], mo[1]); }).join('') + '</div>' +
+      '<div class="sect">Действия</div><div style="display:flex;gap:6px;flex-wrap:wrap">' +
+      '<button class="btn" data-act="unplace" data-id="' + d.id + '">УБРАТЬ НА СКЛАД [X]</button>' +
+      '<button class="btn danger" data-act="selldev" data-id="' + d.id + '">ПРОДАТЬ ЗА ' + money(it.price * 0.6) + '</button></div>';
+    return { title: it.name + ' #' + d.id, body: body };
+  };
+
+  P.sleep = function (s) {
+    var cl = S.clock(s.t);
+    var body = '<p class="note">Сейчас <b>' + hhmm(s.t) + '</b>, день ' + S.absDay(s.t) + '. Ты ляжешь спать и проснёшься завтра в 07:00.</p>' +
+      '<p class="note" style="margin-top:8px">Пока ты спишь, стойки продолжают сдаваться, фермы — майнить, а счётчик — крутиться. Утром получишь отчёт.</p>' +
+      (cl > 120 && cl < 420 ? '<p class="note warn" style="margin-top:8px">Ты и так на ногах слишком долго.</p>' : '') +
+      '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn primary" data-act="sleepyes">СПАТЬ ДО 07:00</button>' +
+      '<button class="btn" data-act="close">ЕЩЁ ПОРАБОТАЮ</button></div>';
+    return { title: 'Кровать', body: body };
+  };
+
+  P.report = function (s, r) {
+    var net = r.rent + r.mine + r.jobs - r.power;
+    var body = '<div class="sect">Итоги прошедших суток</div>' +
+      kv('Аренда стоек', money2(r.rent), 'up') +
+      kv('Заказы на взлом', money2(r.jobs), 'up') +
+      kv('Намайнено (в деньгах)', money2(r.mine), 'up') +
+      kv('Электричество', '−' + money2(r.power), 'down') +
+      kv('Итог', money2(net), net >= 0 ? 'up' : 'down') +
+      kv('Кошелёк', s.coins.toFixed(5) + ' MC  ·  ' + money2(s.coins * s.price)) +
+      kv('Температура', s.temp.toFixed(1) + '°C') +
+      kv('Наличные', money(s.money), 'up') +
+      kv('Проспал', r.hours.toFixed(1) + ' ч') +
+      '<p class="note" style="margin-top:12px">' + C.SLEEP_LINES[Math.floor(Math.random() * C.SLEEP_LINES.length)] + '</p>' +
+      '<div style="margin-top:14px"><button class="btn primary" data-act="close">ПОДЪЁМ</button></div>';
+    return { title: 'Доброе утро, день ' + S.absDay(s.t), body: body };
+  };
+
+  P.info = function (s, kind) {
+    var texts = {
+      window: ['Вид на Мэйн-стрит', C.TOWN_LINES[Math.floor(Math.random() * C.TOWN_LINES.length)] + ' Выходить пока некуда: городок откроется в следующей версии.'],
+      door: ['Дверь в городок', 'За дверью — крыльцо, гравий и почтовый ящик с наклейкой «NO SOLICITING». Городок (магазины, соседи, заказы вживую) появится позже. Пока вся жизнь — в этой комнате.'],
+      poster: ['Постер', 'Выцветший постер с конференции DEF CON 2014. Ты был там стажёром. Теперь у тебя свой дата-центр на 12 юнитов.'],
+      router: ['Роутер провайдера', 'Мигает зелёным. ADSL 100 Мбит, договор на прежнего жильца. Канал качается в терминале → Апгрейды.'],
+      sofa: ['Продавленный диван', 'Здесь ты спишь, когда падаешь прямо у верстака. Пружина слева колет в бок. Под диваном — три банки энергетика и чек из магазина радиодеталей.'],
+      board: ['Доска с планами', 'Маркером: «1. Стойки → аренда. 2. Фермы → ночами. 3. Заказы → репутация. 4. Не спалить дом». Ниже приписано: «Щиток 4 кВт!!!»']
+    };
+    var t = texts[kind] || ['…', 'Ничего интересного.'];
+    return {
+      title: t[0],
+      body: '<p class="note" style="font-size:12px;line-height:1.8">' + t[1] + '</p><div style="margin-top:14px"><button class="btn" data-act="close">ЗАКРЫТЬ</button></div>'
+    };
+  };
+
+  P.fridge = function (s) {
+    var active = s.energyUntil > s.t;
+    var body = '<p class="note">Полка энергетиков «Voltage» и засохший кусок пиццы. Банка стоит $4 и даёт +45% к скорости бега на 3 игровых часа.</p>' +
+      (active ? '<p class="note good" style="margin-top:8px">Кофеин ещё работает: ' + ((s.energyUntil - s.t) / 60).toFixed(1) + ' ч.</p>' : '') +
+      '<div style="margin-top:14px;display:flex;gap:8px"><button class="btn primary" data-act="drink"' + (s.money < 4 ? ' disabled' : '') + '>ВЫПИТЬ БАНКУ · $4</button>' +
+      '<button class="btn" data-act="close">ЗАКРЫТЬ</button></div>';
+    return { title: 'Холодильник', body: body };
+  };
+
+  P.menu = function (s) {
+    var body = '<div class="sect">Игра</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn primary" data-act="save">СОХРАНИТЬ</button>' +
+      '<button class="btn" data-act="load">ЗАГРУЗИТЬ</button>' +
+      '<button class="btn danger" data-act="newgame">НОВАЯ ИГРА</button></div>' +
+      '<div class="sect">Статистика</div>' +
+      kv('День', S.absDay(s.t)) + kv('Заработано всего', money(s.stats.earned), 'up') +
+      kv('Потрачено всего', money(s.stats.spent), 'down') +
+      kv('Заказов выполнено', s.stats.jobsDone) + kv('Заказов провалено', s.stats.jobsFailed) +
+      kv('Намайнено', s.stats.mined.toFixed(5) + ' MC') + kv('Сожжено', s.stats.kwh.toFixed(1) + ' кВт·ч') +
+      kv('Устройств', s.devices.length) + kv('Щиток выбивало', s.breaker.trips) +
+      '<div class="sect">Управление</div>' +
+      '<p class="note">WASD/стрелки — ходить · Shift — бежать · E — взаимодействие · B — склад · X — убрать железо · R — повернуть при установке · Z — масштаб · M — звук · 1/2/3 — скорость времени · Esc — меню/отмена</p>' +
+      '<div class="sect">О прототипе</div>' +
+      '<p class="note">BASEMENT OPS v' + C.VERSION + '. Это база: комната, экономика железа, аренда, майнинг и простые заказы. Сюжета, городка и «настоящего» хакинга пока нет — они появятся следующими слоями.</p>';
+    return { title: 'Меню', body: body };
+  };
+
+  P.hack = function (s, job) {
+    var p = HG.Jobs.params(s, job);
+    var body = '<div class="hack" id="hack">' +
+      '<div class="hack-head"><span>TARGET ' + job.ip + ':' + job.port + '</span><span>' + esc(job.client) + '</span><span>SHA ' + job.hash + '</span></div>' +
+      '<div class="hack-log" id="hack-log"></div>' +
+      '<div class="hack-bar"><div class="ticks"></div><div class="zone" id="hack-zone"></div><div class="cursor" id="hack-cursor"></div></div>' +
+      '<div class="hack-stat"><span class="lives" id="hack-lives"></span><span id="hack-task">Попади курсором в зелёную зону</span><span class="hits" id="hack-hits"></span></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="hackhit">ПРОБИТЬ · SPACE</button>' +
+      '<button class="btn" data-act="autohack" data-id="' + job.id + '">СДАТЬСЯ И ВЗЯТЬ АВТО −25%</button>' +
+      '<button class="btn danger" data-act="hackabort">ОТМЕНА</button></div>' +
+      '<p class="note">Сложность ' + dots(job.diff) + ' · нужно ' + p.hits + ' попаданий · промахов допустимо ' + (p.lives - 1) + '. Тулзы ур. ' + S.level(s, 'tools') + ' расширяют зону.</p>' +
+      '</div>';
+    return { title: 'Взлом · ' + job.title, body: body, foot: 'Награда: <b>' + money(job.pay) + '</b> · репутация +1' };
+  };
+
+  /* ---------------------------------------------------------------- открытие/закрытие */
+  function render() {
+    if (!cur) return;
+    var s = game.state, out;
+    if (cur.kind === 'terminal') out = P.terminal(s, cur.tab || 'jobs');
+    else if (cur.kind === 'device') {
+      var d = null;
+      for (var i = 0; i < s.devices.length; i++) if (s.devices[i].id === cur.data) d = s.devices[i];
+      if (!d) { close(); return; }
+      out = P.device(s, d);
+    }
+    else if (cur.kind === 'hack') {
+      var j = HG.Jobs.byId(s, cur.data);
+      if (!j) { close(); return; }
+      out = P.hack(s, j);
+    }
+    else out = P[cur.kind](s, cur.data);
+    el.title.textContent = out.title;
+    el.tabs.innerHTML = out.tabs || '';
+    el.body.innerHTML = out.body;
+    el.foot.innerHTML = out.foot || '';
+  }
+
+  function open(kind, data, tab) {
+    if (cur && cur.kind === 'hack' && kind !== 'hack') game.abortHack(true);
+    cur = { kind: kind, data: data, tab: tab || (kind === 'terminal' ? 'jobs' : null) };
+    el.modal.classList.remove('hidden');
+    render();
+    game.paused = true;
+    HG.Audio.sfx.open();
+    if (kind === 'hack') game.startHack(data);
+  }
+
+  function close() {
+    if (cur && cur.kind === 'hack') game.abortHack(true);
+    cur = null;
+    el.modal.classList.add('hidden');
+    game.paused = false;
+    HG.Audio.sfx.close();
+  }
+
+  function refresh() { if (cur && cur.kind !== 'hack') render(); }
+
+  /* ---------------------------------------------------------------- действия */
+  function act(a, id, mode) {
+    var s = game.state, r;
+    switch (a) {
+      case 'tab': cur.tab = id; render(); HG.Audio.sfx.click(); break;
+      case 'close': close(); break;
+      case 'buy':
+        r = S.buy(s, id);
+        if (r.ok) { HG.Audio.sfx.buy(); toast('Куплено: ' + r.item.name + '. Поставь через склад [B].', 'buy'); refresh(); }
+        else { HG.Audio.sfx.error(); toast(r.why, 'bad'); }
+        break;
+      case 'place':
+        close(); game.beginPlace(parseInt(id, 10)); break;
+      case 'openstorage': open('storage'); break;
+      case 'placelast':
+        if (s.inventory.length) { var last = s.inventory[s.inventory.length - 1]; close(); game.beginPlace(last.uid); }
+        break;
+      case 'sellinv':
+        r = S.sellInventory(s, parseInt(id, 10));
+        if (r.ok) { HG.Audio.sfx.buy(); toast('Возврат: +' + money(r.value), 'buy'); refresh(); }
+        break;
+      case 'unplace':
+        r = S.unplace(s, parseInt(id, 10));
+        if (r.ok) { HG.Audio.sfx.pick(); toast('Устройство убрано на склад', 'info'); game.onWorldChanged(); if (cur && cur.kind === 'device') close(); else refresh(); }
+        break;
+      case 'selldev':
+        r = S.sellDevice(s, parseInt(id, 10));
+        if (r.ok) { HG.Audio.sfx.buy(); toast('Продано за ' + money(r.value), 'buy'); game.onWorldChanged(); close(); }
+        break;
+      case 'mode':
+        S.setMode(s, parseInt(id, 10), mode); HG.Audio.sfx.click(); game.onWorldChanged(); refresh(); break;
+      case 'upgrade':
+        r = S.buyUpgrade(s, id);
+        if (r.ok) { HG.Audio.sfx.buy(); toast(S.upById(id).name + ' → ур. ' + r.level, 'good'); refresh(); }
+        else { HG.Audio.sfx.error(); toast(r.why, 'bad'); }
+        break;
+      case 'sellcoins':
+        r = S.sellCoins(s);
+        if (r.ok) { HG.Audio.sfx.coin(); toast('Продано MC: +' + money2(r.usd), 'good'); refresh(); }
+        else { HG.Audio.sfx.error(); toast(r.why, 'warn'); }
+        break;
+      case 'resetbreaker':
+        r = S.resetBreaker(s);
+        if (r.ok) { HG.Audio.sfx.place(); toast('Щиток взведён. Железо снова работает.', 'good'); game.onWorldChanged(); refresh(); }
+        else { HG.Audio.sfx.error(); toast(r.why, 'bad'); }
+        break;
+      case 'accept': open('hack', parseInt(id, 10)); break;
+      case 'autohack':
+        var j = HG.Jobs.byId(s, parseInt(id, 10));
+        if (j) {
+          var pay = Math.round(j.pay * 0.75);
+          var jj = { id: j.id, title: j.title, pay: pay };
+          HG.Jobs.complete(s, jj, true, game.events);
+          game.abortHack(true);
+          HG.Audio.sfx.coin();
+          toast('Автоподбор: +' + money(pay) + ' (−25%)', 'good');
+          open('terminal', null, 'jobs');
+        }
+        break;
+      case 'hackhit': game.hackHit(); break;
+      case 'hackabort': game.abortHack(false); open('terminal', null, 'jobs'); break;
+      case 'sleepyes':
+        close(); HG.Audio.sfx.sleep();
+        var rep = S.sleep(s, game.events);
+        game.onWorldChanged();
+        open('report', rep);
+        break;
+      case 'drink':
+        if (s.money >= 4) {
+          s.money -= 4; s.energyUntil = s.t + 180;
+          HG.Audio.sfx.coin(); toast('Кофеин пошёл. Скорость +45% на 3 часа.', 'good'); refresh();
+        }
+        break;
+      case 'save': game.save(); toast('Игра сохранена', 'good'); HG.Audio.sfx.click(); break;
+      case 'load':
+        if (game.load()) { toast('Загружено', 'good'); close(); } else { toast('Сохранение не найдено', 'warn'); }
+        break;
+      case 'newgame':
+        if (window.confirm('Начать заново? Текущий прогресс будет стёрт.')) { game.newGame(); close(); }
+        break;
+    }
+  }
+
+  /* ---------------------------------------------------------------- мини-игра */
+  function updateHack(h) {
+    if (!cur || cur.kind !== 'hack' || !h) return;
+    var zone = $('hack-zone'), cursor = $('hack-cursor'), lives = $('hack-lives'), hits = $('hack-hits');
+    if (!zone) return;
+    zone.style.left = ((h.zonePos - h.zoneW / 2) * 100) + '%';
+    zone.style.width = (h.zoneW * 100) + '%';
+    cursor.style.left = (h.pos * 100) + '%';
+    lives.textContent = '♥'.repeat(Math.max(0, h.lives)) + '♡'.repeat(Math.max(0, h.maxLives - h.lives));
+    hits.textContent = h.hits + ' / ' + h.need;
+  }
+  function hackLog(text, cls) {
+    var box = $('hack-log');
+    if (!box) return;
+    var d = document.createElement('div');
+    if (cls) d.className = cls;
+    d.textContent = text;
+    box.appendChild(d);
+    while (box.children.length > 8) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  function hackFlash() {
+    var h = $('hack');
+    if (!h) return;
+    h.classList.remove('flash');
+    void h.offsetWidth;
+    h.classList.add('flash');
+  }
+
+  /* ---------------------------------------------------------------- инициализация */
+  function init(g) {
+    game = g;
+    el = {
+      money: $('h-money'), net: $('h-net'), coins: $('h-coins'), price: $('h-price'),
+      power: $('h-power'), powerbar: $('h-powerbar'), temp: $('h-temp'), throttle: $('h-throttle'),
+      rep: $('h-rep'), demand: $('h-demand'), day: $('h-day'), time: $('h-time'),
+      status: $('hint-status'), pause: $('pausebadge'), toasts: $('toasts'),
+      modal: $('modal'), title: $('win-title'), tabs: $('win-tabs'), body: $('win-body'), foot: $('win-foot'),
+      prompt: $('prompt'), placebar: $('placebar'), stage: $('stage')
+    };
+    $('win-close').addEventListener('click', function () { close(); });
+    el.modal.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-act]');
+      if (t) { act(t.getAttribute('data-act'), t.getAttribute('data-id'), t.getAttribute('data-mode')); return; }
+      if (e.target === el.modal && cur && cur.kind !== 'hack') close();
+    });
+    document.querySelectorAll('.speeds button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        game.setSpeed(parseInt(b.getAttribute('data-speed'), 10));
+        document.querySelectorAll('.speeds button').forEach(function (o) { o.classList.toggle('on', o === b); });
+        HG.Audio.sfx.click();
+      });
+    });
+    $('btn-zoom').addEventListener('click', function () { game.cycleZoom(); });
+    $('btn-sound').addEventListener('click', function () { game.toggleSound(); });
+    $('btn-menu').addEventListener('click', function () { if (cur) close(); else open('menu'); });
+  }
+
+  HG.UI = {
+    init: init, updateHUD: updateHUD, toast: toast, open: open, close: close, refresh: refresh,
+    isOpen: function () { return !!cur; },
+    kind: function () { return cur ? cur.kind : null; },
+    updateHack: updateHack, hackLog: hackLog, hackFlash: hackFlash,
+    money: money, hhmm: hhmm,
+    setPrompt: function (html, x, y) {
+      if (!html) { el.prompt.classList.add('hidden'); return; }
+      el.prompt.innerHTML = html;
+      el.prompt.style.left = x + 'px';
+      el.prompt.style.top = y + 'px';
+      el.prompt.classList.remove('hidden');
+    },
+    setPlacebar: function (name, ok, why) {
+      if (!name) { el.placebar.classList.add('hidden'); return; }
+      el.placebar.className = ok ? '' : 'bad';
+      el.placebar.innerHTML = '<span class="nm">' + name + '</span><span class="keys">' +
+        (ok ? '<kbd>ЛКМ</kbd>/<kbd>E</kbd> поставить' : why) + ' · <kbd>R</kbd> повернуть · <kbd>Esc</kbd> отмена</span>';
+    },
+    setZoomLabel: function (z) { $('btn-zoom').textContent = z + '×'; },
+    setSoundLabel: function (on) { var b = $('btn-sound'); b.textContent = on ? '♪' : '✕'; b.classList.toggle('off', !on); },
+    setSpeedLabel: function (sp) {
+      document.querySelectorAll('.speeds button').forEach(function (o) {
+        o.classList.toggle('on', parseInt(o.getAttribute('data-speed'), 10) === sp);
+      });
+    }
+  };
+})(window.HG = window.HG || {});
+
+/* ---- src/game.js ---- */
+/* Игровой цикл: ввод, движение, камера, взаимодействия, установка, мини-игра взлома. */
+(function (HG) {
+  'use strict';
+  var C = HG.CONFIG, S = HG.State, T = 16;
+
+  var g = {
+    state: null, player: null, cam: { x: 0, y: 0 }, renderer: null,
+    animTime: 0, paused: true, running: false, speed: 1, zoom: 3, zoomMode: 'auto',
+    placing: null, target: null, hack: null, events: [], grid: null,
+    mouse: { x: 0, y: 0, wx: 0, wy: 0, active: false },
+    keys: {}, saveT: 0, loadT: 0, stepT: 0
+  };
+  HG.game = g;
+
+  /* -------------------------------------------------------------- мир */
+  function onWorldChanged() {
+    g.grid = HG.World.buildCollision(g.state.devices);
+    HG.UI.refresh();
+  }
+  g.onWorldChanged = onWorldChanged;
+
+  function solidAt(px, py) {
+    var tx = Math.floor(px / T), ty = Math.floor(py / T);
+    if (tx < 0 || ty < 0 || tx >= HG.World.W || ty >= HG.World.H) return true;
+    return !!g.grid[ty * HG.World.W + tx];
+  }
+  function boxFree(x, y) {
+    var hw = 5, top = y - 6, bot = y - 1;
+    return !solidAt(x - hw, top) && !solidAt(x + hw, top) && !solidAt(x - hw, bot) && !solidAt(x + hw, bot);
+  }
+
+  function movePlayer(dt) {
+    var p = g.player, k = g.keys;
+    var dx = 0, dy = 0;
+    if (k['a'] || k['arrowleft']) dx -= 1;
+    if (k['d'] || k['arrowright']) dx += 1;
+    if (k['w'] || k['arrowup']) dy -= 1;
+    if (k['s'] || k['arrowdown']) dy += 1;
+    p.moving = (dx !== 0 || dy !== 0);
+    if (!p.moving) { p.animT = 0; return; }
+    var len = Math.hypot(dx, dy);
+    dx /= len; dy /= len;
+    var boost = g.state.energyUntil > g.state.t ? 1.45 : 1;
+    var sp = C.PLAYER_SPEED * (k['shift'] ? C.RUN_MULT : 1) * boost * dt;
+    if (Math.abs(dx) > Math.abs(dy)) p.dir = dx < 0 ? 'left' : 'right';
+    else p.dir = dy < 0 ? 'up' : 'down';
+    var nx = p.x + dx * sp;
+    if (boxFree(nx, p.y)) p.x = nx;
+    var ny = p.y + dy * sp;
+    if (boxFree(p.x, ny)) p.y = ny;
+    p.x = S.clamp(p.x, 8, HG.World.PW - 8);
+    p.y = S.clamp(p.y, 2 * T + 6, HG.World.PH - T - 1);
+    p.animT += dt * (k['shift'] ? 1.5 : 1);
+    g.stepT += dt;
+    if (g.stepT > (k['shift'] ? 0.22 : 0.32)) { g.stepT = 0; HG.Audio.sfx.step(); }
+  }
+
+  function updateCamera(dt) {
+    var tx = S.clamp(g.player.x - C.VIEW_W / 2, 0, Math.max(0, HG.World.PW - C.VIEW_W));
+    var ty = S.clamp(g.player.y - 12 - C.VIEW_H / 2, 0, Math.max(0, HG.World.PH - C.VIEW_H));
+    var k = Math.min(1, dt * 8);
+    g.cam.x += (tx - g.cam.x) * k;
+    g.cam.y += (ty - g.cam.y) * k;
+  }
+
+  function findTarget() {
+    var p = g.player;
+    var d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[p.dir];
+    for (var i = 0; i < 3; i++) {
+      var dist = [13, 7, 21][i];
+      var px = p.x + d[0] * dist, py = p.y - 4 + d[1] * dist;
+      var t = HG.World.interactAt(g.state.devices, Math.floor(px / T), Math.floor(py / T));
+      if (t) return t;
+    }
+    return null;
+  }
+
+  function interact(t) {
+    if (!t) return;
+    if (t.kind === 'device') { HG.UI.open('device', t.obj.id); return; }
+    var a = t.action;
+    if (a === 'terminal') HG.UI.open('terminal', null, 'jobs');
+    else if (a === 'shop') HG.UI.open('shop');
+    else if (a === 'storage') HG.UI.open('storage');
+    else if (a === 'power') HG.UI.open('power');
+    else if (a === 'cooling') HG.UI.open('cooling');
+    else if (a === 'sleep') HG.UI.open('sleep');
+    else if (a === 'fridge') HG.UI.open('fridge');
+    else HG.UI.open('info', a);
+  }
+
+  /* -------------------------------------------------------------- установка */
+  function beginPlace(uid) {
+    var inv = null;
+    for (var i = 0; i < g.state.inventory.length; i++) if (g.state.inventory[i].uid === uid) inv = g.state.inventory[i];
+    if (!inv) { HG.UI.toast('Этого больше нет на складе', 'warn'); return; }
+    g.placing = { uid: uid, itemId: inv.itemId, rot: 0, x: 0, y: 0, valid: false, why: '' };
+    updatePlacing();
+    HG.Audio.sfx.pick();
+  }
+  g.beginPlace = beginPlace;
+
+  function updatePlacing() {
+    var pl = g.placing;
+    if (!pl) return;
+    var it = S.itemById(pl.itemId);
+    var w = pl.rot ? it.h : it.w, h = pl.rot ? it.w : it.h;
+    var wx, wy;
+    if (g.mouse.active) { wx = g.mouse.wx; wy = g.mouse.wy; }
+    else {
+      var d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[g.player.dir];
+      wx = g.player.x + d[0] * 20; wy = g.player.y - 4 + d[1] * 20;
+    }
+    pl.x = Math.round(wx / T - w / 2);
+    pl.y = Math.round(wy / T - h / 2);
+    var pt = { x: Math.floor(g.player.x / T), y: Math.floor((g.player.y - 3) / T) };
+    var chk = HG.World.canPlace(g.grid, g.state.devices, pl.x, pl.y, w, h, pt);
+    pl.valid = chk.ok; pl.why = chk.why || '';
+    HG.UI.setPlacebar(it.name + ' ' + w + '×' + h, chk.ok, chk.why);
+  }
+
+  function doPlace() {
+    var pl = g.placing;
+    if (!pl) return;
+    if (!pl.valid) { HG.Audio.sfx.error(); HG.UI.toast(pl.why || 'Сюда нельзя', 'bad'); return; }
+    var r = S.place(g.state, pl.uid, pl.x, pl.y, pl.rot);
+    if (r.ok) {
+      HG.Audio.sfx.place();
+      HG.UI.toast('Установлено: ' + S.itemById(pl.itemId).name, 'good');
+      g.placing = null;
+      HG.UI.setPlacebar(null);
+      onWorldChanged();
+    } else { HG.Audio.sfx.error(); HG.UI.toast(r.why, 'bad'); }
+  }
+
+  function cancelPlace() {
+    if (!g.placing) return;
+    g.placing = null;
+    HG.UI.setPlacebar(null);
+    HG.Audio.sfx.close();
+  }
+
+  /* -------------------------------------------------------------- взлом */
+  function startHack(jobId) {
+    var job = HG.Jobs.byId(g.state, jobId);
+    if (!job) return;
+    var p = HG.Jobs.params(g.state, job);
+    g.hack = {
+      job: job, pos: 0, dir: 1, speed: p.speed, zoneW: p.zone,
+      zonePos: 0.25 + Math.random() * 0.5, hits: 0, need: p.hits,
+      lives: p.lives, maxLives: p.lives, done: false, lock: 0
+    };
+    HG.UI.hackLog('$ ./brute --target ' + job.ip + ':' + job.port + ' --dict rockyou.txt', 'd');
+    HG.UI.hackLog('[+] handshake captured, ' + job.hash + '…', 'd');
+    HG.UI.hackLog('[ ] picking lock — ' + p.hits + ' stages', 'w');
+  }
+  g.startHack = startHack;
+
+  function updateHack(dt) {
+    var h = g.hack;
+    if (!h || h.done) return;
+    h.pos += h.dir * h.speed * dt;
+    if (h.pos > 1) { h.pos = 1; h.dir = -1; }
+    if (h.pos < 0) { h.pos = 0; h.dir = 1; }
+    HG.UI.updateHack(h);
+  }
+
+  function hackHit() {
+    var h = g.hack;
+    if (!h || h.done) return;
+    var inZone = Math.abs(h.pos - h.zonePos) <= h.zoneW / 2;
+    if (inZone) {
+      h.hits++;
+      HG.Audio.sfx.hit(); HG.UI.hackFlash();
+      HG.UI.hackLog('[+] stage ' + h.hits + '/' + h.need + ' — key fragment ' + Math.random().toString(16).slice(2, 10));
+      h.speed *= 1.1; h.zoneW *= 0.93;
+      h.zonePos = 0.12 + Math.random() * 0.76;
+      if (h.hits >= h.need) finishHack(true);
+    } else {
+      h.lives--;
+      HG.Audio.sfx.miss();
+      HG.UI.hackLog('[-] mismatch — IDS noticed the probe (' + h.lives + ' tries left)', 'e');
+      if (h.lives <= 0) finishHack(false);
+    }
+    HG.UI.updateHack(h);
+  }
+  g.hackHit = hackHit;
+
+  function finishHack(success) {
+    var h = g.hack;
+    if (!h || h.done) return;
+    h.done = true;
+    if (success) {
+      HG.UI.hackLog('[+] ACCESS GRANTED — dumping data…', 'w');
+      HG.Audio.sfx.win();
+    } else {
+      HG.UI.hackLog('[!] connection reset by peer. Session burned.', 'e');
+      HG.Audio.sfx.fail();
+    }
+    var job = h.job;
+    setTimeout(function () {
+      HG.Jobs.complete(g.state, job, success, g.events);
+      g.hack = null;
+      HG.UI.open('terminal', null, 'jobs');
+    }, 850);
+  }
+
+  function abortHack() { g.hack = null; }
+  g.abortHack = abortHack;
+
+  /* -------------------------------------------------------------- события симуляции */
+  function processEvents() {
+    for (var i = 0; i < g.events.length; i++) {
+      var e = g.events[i];
+      if (e.type === 'toast') HG.UI.toast(e.text, e.kind);
+      else if (e.type === 'trip') {
+        HG.Audio.sfx.trip();
+        HG.UI.toast('⚡ Щиток выбило! Подойди к щитку и взведи рубильник [E].', 'bad');
+        onWorldChanged();
+      } else if (e.type === 'collapse') {
+        var rep = S.sleep(g.state, null);
+        HG.UI.toast('Ты вырубился за клавиатурой в 02:00.', 'warn');
+        onWorldChanged();
+        HG.UI.open('report', rep);
+      }
+    }
+    g.events.length = 0;
+  }
+
+  /* -------------------------------------------------------------- сохранение */
+  function save() {
+    try { localStorage.setItem(C.SAVE_KEY, S.serialize(g.state)); } catch (e) {}
+  }
+  function load() {
+    try {
+      var raw = localStorage.getItem(C.SAVE_KEY);
+      if (!raw) return false;
+      var st = S.deserialize(raw);
+      if (!st) return false;
+      g.state = st;
+      onWorldChanged();
+      return true;
+    } catch (e) { return false; }
+  }
+  function hasSave() { try { return !!localStorage.getItem(C.SAVE_KEY); } catch (e) { return false; } }
+  function newGame() {
+    g.state = S.create();
+    g.player = { x: 5 * T + 8, y: 6 * T + 10, dir: 'down', moving: false, animT: 0 };
+    g.cam.x = S.clamp(g.player.x - C.VIEW_W / 2, 0, HG.World.PW - C.VIEW_W);
+    g.cam.y = S.clamp(g.player.y - C.VIEW_H / 2, 0, HG.World.PH - C.VIEW_H);
+    g.placing = null; g.hack = null;
+    HG.UI.setPlacebar(null);
+    onWorldChanged();
+    save();
+  }
+  g.save = save; g.load = load; g.newGame = newGame;
+
+  /* -------------------------------------------------------------- масштаб/звук/скорость */
+  function applyZoom() {
+    var stage = document.getElementById('stage');
+    var availW = stage.clientWidth - 16, availH = stage.clientHeight - 16;
+    var fit = Math.max(1, Math.min(5, Math.floor(Math.min(availW / C.VIEW_W, availH / C.VIEW_H))));
+    g.zoom = g.zoomMode === 'auto' ? fit : Math.min(g.zoomMode, Math.max(1, fit + 2));
+    var cv = document.getElementById('game');
+    cv.style.width = (C.VIEW_W * g.zoom) + 'px';
+    cv.style.height = (C.VIEW_H * g.zoom) + 'px';
+    HG.UI.setZoomLabel(g.zoom);
+  }
+  function cycleZoom() {
+    var order = ['auto', 2, 3, 4, 5];
+    var i = order.indexOf(g.zoomMode);
+    g.zoomMode = order[(i + 1) % order.length];
+    applyZoom();
+    HG.Audio.sfx.click();
+  }
+  function toggleSound() {
+    HG.Audio.setEnabled(!HG.Audio.isEnabled());
+    HG.UI.setSoundLabel(HG.Audio.isEnabled());
+  }
+  function setSpeed(v) { g.speed = v; HG.UI.setSpeedLabel(v); }
+  g.cycleZoom = cycleZoom; g.toggleSound = toggleSound; g.setSpeed = setSpeed;
+
+  /* -------------------------------------------------------------- ввод */
+  function bindInput() {
+    var cv = document.getElementById('game');
+    window.addEventListener('keydown', function (e) {
+      var k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
+      if (e.repeat) { g.keys[k] = true; return; }
+      g.keys[k] = true;
+      if (!g.running) return;
+
+      if (k === 'escape') {
+        if (g.placing) cancelPlace();
+        else if (HG.UI.isOpen()) HG.UI.close();
+        else HG.UI.open('menu');
+        return;
+      }
+      if (HG.UI.kind() === 'hack') {
+        if (k === ' ' || k === 'enter') hackHit();
+        return;
+      }
+      if (HG.UI.isOpen()) {
+        if (k === 'b' || k === 'e') HG.UI.close();
+        return;
+      }
+      if (k === 'e' || k === 'enter') { if (g.placing) doPlace(); else interact(g.target); }
+      else if (k === 'r' && g.placing) { g.placing.rot = g.placing.rot ? 0 : 1; updatePlacing(); HG.Audio.sfx.click(); }
+      else if (k === 'b') HG.UI.open('storage');
+      else if (k === 'x') {
+        if (g.target && g.target.kind === 'device') {
+          S.unplace(g.state, g.target.obj.id);
+          HG.Audio.sfx.pick(); HG.UI.toast('Убрано на склад', 'info'); onWorldChanged();
+        }
+      }
+      else if (k === 'z') cycleZoom();
+      else if (k === 'm') toggleSound();
+      else if (k === '1') setSpeed(1);
+      else if (k === '2') setSpeed(2);
+      else if (k === '3') setSpeed(4);
+    });
+    window.addEventListener('keyup', function (e) { g.keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('blur', function () { g.keys = {}; });
+
+    cv.addEventListener('mousemove', function (e) {
+      var r = cv.getBoundingClientRect();
+      g.mouse.x = e.clientX - r.left; g.mouse.y = e.clientY - r.top;
+      g.mouse.wx = g.mouse.x / g.zoom + g.cam.x;
+      g.mouse.wy = g.mouse.y / g.zoom + g.cam.y;
+      g.mouse.active = true;
+    });
+    cv.addEventListener('mouseleave', function () { g.mouse.active = false; });
+    cv.addEventListener('click', function (e) {
+      if (!g.running) return;
+      HG.Audio.resume();
+      if (g.placing) { updatePlacing(); doPlace(); return; }
+      var r = cv.getBoundingClientRect();
+      var wx = (e.clientX - r.left) / g.zoom + g.cam.x, wy = (e.clientY - r.top) / g.zoom + g.cam.y;
+      var t = HG.World.interactAt(g.state.devices, Math.floor(wx / T), Math.floor(wy / T));
+      if (t) {
+        var dist = Math.hypot((t.kind === 'device' ? HG.World.deviceRect(t.obj).x : t.obj.x) * T + 8 - g.player.x,
+          (t.kind === 'device' ? HG.World.deviceRect(t.obj).y : t.obj.y) * T + 8 - g.player.y);
+        if (dist < 52) interact(t);
+        else HG.UI.toast('Слишком далеко — подойди ближе', 'warn');
+      }
+    });
+    window.addEventListener('resize', applyZoom);
+    window.addEventListener('beforeunload', function () { if (g.running) save(); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && g.running) save(); });
+  }
+
+  /* -------------------------------------------------------------- цикл */
+  var last = 0;
+  function frame(ts) {
+    if (!g.running) return;
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0);
+    last = ts;
+    g.animTime += dt;
+
+    if (!g.paused) {
+      movePlayer(dt);
+      var mins = dt * C.MINUTES_PER_SECOND * g.speed;
+      S.tick(g.state, mins / 60, g.events);
+      processEvents();
+      g.saveT += dt;
+      if (g.saveT > 20) { g.saveT = 0; save(); }
+    } else {
+      g.player.moving = false;
+    }
+    updateHack(dt);
+    updateCamera(dt);
+    if (g.placing) updatePlacing();
+    g.target = g.placing ? null : findTarget();
+
+    // подсказка над игроком
+    if (g.target && !HG.UI.isOpen()) {
+      var stage = document.getElementById('stage'), cv = document.getElementById('game');
+      var sr = stage.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+      var sx = cr.left - sr.left + (g.player.x - g.cam.x) * g.zoom;
+      var sy = cr.top - sr.top + (g.player.y - 27 - g.cam.y) * g.zoom;
+      var label = g.target.name;
+      var sub = '';
+      if (g.target.kind === 'device') {
+        var d = g.target.obj;
+        sub = ' · ' + (d.mode === 'off' ? 'выкл' : d.mode === 'rent' ? 'аренда' : d.mode === 'mine' ? 'майнинг' : 'вкл');
+      }
+      HG.UI.setPrompt('<b>[E]</b> ' + label + '<span class="sub">' + sub + '</span>', sx, sy);
+    } else HG.UI.setPrompt(null);
+
+    g.loadT += dt;
+    if (g.loadT > 0.5) {
+      g.loadT = 0;
+      var m = S.derive(g.state);
+      var rigs = g.state.devices.filter(function (d) { return S.itemById(d.itemId).spec.kind === 'rig' && d.mode === 'mine'; }).length;
+      HG.Audio.setLoad(m.drawOn, rigs);
+    }
+
+    HG.UI.updateHUD(g, dt);
+    g.renderer.draw(g);
+    requestAnimationFrame(frame);
+  }
+
+  /* -------------------------------------------------------------- старт */
+  function boot() {
+    HG.Sprites.init();
+    var cv = document.getElementById('game');
+    g.renderer = new HG.Renderer(cv);
+    HG.UI.init(g);
+    bindInput();
+    newGame();
+    applyZoom();
+    HG.UI.setSoundLabel(true);
+    HG.UI.updateHUD(g, 1);
+    g.renderer.draw(g);
+
+    var startEl = document.getElementById('start');
+    var cont = document.getElementById('btn-continue');
+    cont.disabled = !hasSave();
+
+    function begin(useSave) {
+      HG.Audio.init(); HG.Audio.resume();
+      if (useSave && load()) HG.UI.toast('Загружено сохранение', 'good');
+      else newGame();
+      onWorldChanged();
+      startEl.classList.add('hidden');
+      g.paused = false; g.running = true;
+      last = performance.now();
+      requestAnimationFrame(frame);
+      HG.UI.toast('Подойди к столу и нажми E — там заказы, аренда и майнинг.', 'info');
+    }
+    document.getElementById('btn-new').addEventListener('click', function () { begin(false); });
+    cont.addEventListener('click', function () { begin(true); });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})(window.HG = window.HG || {});
+
+</script>
+</body>
+</html>
